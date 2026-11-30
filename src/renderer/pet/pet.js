@@ -3,7 +3,10 @@
   const root = document.getElementById('pet-root');
   const avatarBtn = document.getElementById('avatar-btn');
   const badgeEl = document.getElementById('status-badge');
+  const updateCueEl = document.getElementById('update-cue');
+  const updateCueArc = document.getElementById('update-cue-arc');
   const frameEls = Array.from(document.querySelectorAll('.gn-frame'));
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 13.5;
 
   const PAT_CURSOR_SVG = encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 28 28"><path d="M12.5 4.2c-.9 0-1.6.7-1.6 1.6v6.7l-.9-.9c-.7-.7-1.8-.7-2.4 0-.7.7-.6 1.8.1 2.4l4.1 4.2c1.1 1.1 2.5 1.8 4.1 1.8h2.6c2.7 0 4.9-2.2 4.9-4.9V9.8c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v1.6h-.5V7.1c0-.8-.7-1.5-1.5-1.5s-1.5.7-1.5 1.5v3.6h-.5V5.8c0-.9-.7-1.6-1.6-1.6s-1.6.7-1.6 1.6v4.9h-.5V5.8c0-.9-.7-1.6-1.6-1.6z" fill="#fff" stroke="#3b2d5e" stroke-width="1.5" stroke-linejoin="round"/></svg>`
@@ -13,6 +16,75 @@
   const audio = new window.NekoAudioEngine();
   let curPrefs = { size: 112, opacity: 1 };
   let curAssets = { frames: {}, defaultFrames: {} };
+  let lastCueKey = '';
+  let popClearTimer = null;
+
+  function applyMetrics(metrics) {
+    if (!metrics || typeof metrics !== 'object') return;
+    if (Number.isFinite(Number(metrics.padInnerX))) {
+      root.style.setProperty('--gn-pad-x', `${Math.round(Number(metrics.padInnerX))}px`);
+    }
+    if (Number.isFinite(Number(metrics.padBadgeY))) {
+      root.style.setProperty('--gn-pad-y', `${Math.round(Number(metrics.padBadgeY))}px`);
+    }
+    if (Number.isFinite(Number(metrics.cueSize))) {
+      root.style.setProperty('--gn-cue-size', `${Math.round(Number(metrics.cueSize))}px`);
+    }
+  }
+
+  function triggerUpdateCuePop() {
+    if (!updateCueEl || !updateCueEl.classList.contains('is-visible')) return;
+    updateCueEl.classList.remove('is-pop');
+    void updateCueEl.offsetWidth;
+    updateCueEl.classList.add('is-pop');
+    if (popClearTimer) clearTimeout(popClearTimer);
+    popClearTimer = setTimeout(() => {
+      popClearTimer = null;
+      updateCueEl.classList.remove('is-pop');
+    }, 640);
+  }
+
+  function applyUpdateCue(cue) {
+    if (!updateCueEl) return;
+    if (!cue || !cue.visible) {
+      lastCueKey = '';
+      updateCueEl.hidden = true;
+      updateCueEl.classList.remove('is-visible', 'is-pop');
+      updateCueEl.removeAttribute('data-stage');
+      return;
+    }
+
+    const stage = cue.stage || 'available';
+    const ver = cue.version ? `v${cue.version}` : '新版本';
+    const suffix = cue.isPreview ? '（预览）' : '';
+    let tip = `发现新版本 ${ver}！左键查看更新 · 右键暂时忽略${suffix}`;
+    if (stage === 'downloading') {
+      tip = `正在下载 ${ver} (${Math.round(Number(cue.percent) || 0)}%) · 左键查看进度${suffix}`;
+    } else if (stage === 'downloaded') {
+      tip = `${ver} 已下载就绪！左键前往安装并重启 · 右键收起${suffix}`;
+    }
+
+    updateCueEl.hidden = false;
+    updateCueEl.setAttribute('data-stage', stage);
+    updateCueEl.setAttribute('title', tip);
+    updateCueEl.setAttribute('aria-label', tip);
+    updateCueEl.classList.add('is-visible');
+
+    if (updateCueArc) {
+      const pct = Math.max(0, Math.min(100, Number(cue.percent) || 0));
+      const offset = RING_CIRCUMFERENCE * (1 - pct / 100);
+      updateCueArc.style.strokeDasharray = RING_CIRCUMFERENCE.toFixed(2);
+      updateCueArc.style.strokeDashoffset = offset.toFixed(2);
+    }
+
+    const key = `${cue.isPreview ? 'preview:' : ''}${stage}:${cue.version || ''}`;
+    if (key !== lastCueKey) {
+      lastCueKey = key;
+      if (stage === 'available' || stage === 'downloaded') {
+        triggerUpdateCuePop();
+      }
+    }
+  }
 
   function applyPrefs(prefs) {
     if (!prefs) return;
@@ -45,6 +117,7 @@
     if (!ori) return;
     root.classList.toggle('is-left', Boolean(ori.isLeft));
     root.classList.toggle('is-top', Boolean(ori.isTop));
+    if (ori.metrics) applyMetrics(ori.metrics);
   }
 
   function applyState(state) {
@@ -56,7 +129,11 @@
         img.classList.toggle('is-active', img.getAttribute('data-frame') === pose);
       }
     }
+    if (state.petMetrics) applyMetrics(state.petMetrics);
     if (state.orientation) applyOrientation(state.orientation);
+    if (Object.prototype.hasOwnProperty.call(state, 'updateCue')) {
+      applyUpdateCue(state.updateCue);
+    }
 
     const badge = state.snapshot && state.snapshot.badge;
     if (badge && badge.text) {
@@ -111,7 +188,6 @@
     avatarBtn.classList.add('is-pressed');
     try { avatarBtn.setPointerCapture(e.pointerId); } catch {}
     audio.playPress();
-    api.petDragStart();
   });
 
   avatarBtn.addEventListener('pointermove', (e) => {
@@ -122,6 +198,7 @@
       drag.moved = true;
       avatarBtn.classList.remove('is-pressed');
       root.classList.add('is-dragging');
+      api.petDragStart();
     }
     if (!drag.moved) return;
     api.petDragMove();
@@ -146,11 +223,27 @@
       spawnParticles(cur.cx || window.innerWidth * 0.5, cur.cy || window.innerHeight * 0.45, isCombo);
       return;
     }
-    api.petDragEnd();
+    if (cur.moved) api.petDragEnd();
   }
 
   avatarBtn.addEventListener('pointerup', (e) => { void finishPointer(e, false); });
   avatarBtn.addEventListener('pointercancel', (e) => { void finishPointer(e, true); });
+
+  if (updateCueEl) {
+    updateCueEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+    });
+    updateCueEl.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void api.updateCueClick();
+    });
+    updateCueEl.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void api.updateCueDismiss();
+    });
+  }
 
   api.onPrefs(applyPrefs);
   api.onAssets(applyAssets);
@@ -161,12 +254,20 @@
     if (!cue) return;
     if (cue.kind === 'review-alert') audio.playReviewAlert();
     else if (cue.kind === 'completion') audio.playCompletion();
+    else if (cue.kind === 'update-alert') audio.playUpdateAlert();
     else if (cue.kind === 'poke') audio.playRelease(false);
   });
 
   api.onPetEffect((eff) => {
-    if (eff && eff.kind === 'alert-particles') {
+    if (!eff) return;
+    if (eff.kind === 'alert-particles') {
       spawnParticles(window.innerWidth * 0.5, window.innerHeight * 0.38, true);
+    } else if (eff.kind === 'update-pop') {
+      triggerUpdateCuePop();
+      if (updateCueEl && updateCueEl.classList.contains('is-visible')) {
+        const r = updateCueEl.getBoundingClientRect();
+        spawnParticles(r.left + r.width * 0.5, r.top + r.height * 0.4, false);
+      }
     }
   });
 

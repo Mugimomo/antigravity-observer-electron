@@ -21,6 +21,65 @@
           </div>
         </div>
       </div>
+      <button type="button" id="update-cue" class="gn-update-cue" aria-label="发现新版本，点击查看更新" hidden>
+        <svg class="gn-uc-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="gnUcGold" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff7cc" />
+              <stop offset="48%" stop-color="#fbbf24" />
+              <stop offset="100%" stop-color="#f59e0b" />
+            </linearGradient>
+            <linearGradient id="gnUcMint" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d1fae5" />
+              <stop offset="52%" stop-color="#34d399" />
+              <stop offset="100%" stop-color="#059669" />
+            </linearGradient>
+            <linearGradient id="gnUcProg" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#60a5fa" />
+              <stop offset="55%" stop-color="#a78bfa" />
+              <stop offset="100%" stop-color="#34d399" />
+            </linearGradient>
+            <radialGradient id="gnUcGlowGold" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fde68a" stop-opacity="0.62" />
+              <stop offset="60%" stop-color="#fbbf24" stop-opacity="0.22" />
+              <stop offset="100%" stop-color="#fbbf24" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="gnUcGlowMint" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#a7f3d0" stop-opacity="0.62" />
+              <stop offset="60%" stop-color="#34d399" stop-opacity="0.24" />
+              <stop offset="100%" stop-color="#34d399" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Soft anime aura -->
+          <circle class="gn-uc-aura" cx="38" cy="34" r="20" />
+
+          <!-- Comic / Manga 3 radiating emphasis lines -->
+          <g class="gn-uc-lines">
+            <path class="gn-uc-line gn-uc-line-1" d="M 23.4 6.2 C 22.9 4.5 25.4 3.6 26.6 5.1 L 29.8 13.6 C 30.2 14.7 28.9 15.3 28.1 14.3 Z" />
+            <path class="gn-uc-line gn-uc-line-2" d="M 8.5 13.4 C 7.1 12.1 8.8 9.6 10.6 10.6 L 21.6 20.4 C 22.6 21.3 21.6 22.6 20.5 22.0 Z" />
+            <path class="gn-uc-line gn-uc-line-3" d="M 6.0 29.6 C 4.3 29.2 4.7 26.5 6.6 26.5 L 17.2 28.8 C 18.4 29.1 18.1 30.6 16.9 30.6 Z" />
+          </g>
+
+          <!-- RPG Quest Exclamation Mark (available & downloaded states) -->
+          <g class="gn-uc-bang">
+            <path class="gn-uc-stem" d="M 38 14 C 42.8 14 45.2 17 44.4 22.2 L 42.1 35.2 C 41.6 38 40 39.4 38 39.4 C 36 39.4 34.4 38 33.9 35.2 L 31.6 22.2 C 30.8 17 33.2 14 38 14 Z" />
+            <path class="gn-uc-gloss" d="M 35.1 18.8 C 34.8 20.6 35.1 23.2 35.6 25.2" />
+            <circle class="gn-uc-gloss-dot" cx="36.2" cy="28.6" r="1.15" />
+            <path class="gn-uc-dot" d="M 38 43.3 Q 39.6 47.9 44.2 49.5 Q 39.6 51.1 38 55.7 Q 36.4 51.1 31.8 49.5 Q 36.4 47.9 38 43.3 Z" />
+            <circle class="gn-uc-gloss-dot" cx="37.2" cy="48.5" r="1.2" />
+            <path class="gn-uc-sparkle" d="M 52.5 11.5 Q 53.5 15 57 16 Q 53.5 17 52.5 20.5 Q 51.5 17 48 16 Q 51.5 15 52.5 11.5 Z" />
+          </g>
+
+          <!-- Compact Progress Ring (downloading state) -->
+          <g class="gn-uc-ring">
+            <circle class="gn-uc-ring-bg" cx="36" cy="34" r="18.5" />
+            <circle class="gn-uc-ring-track" cx="36" cy="34" r="13.5" />
+            <circle id="update-cue-arc" class="gn-uc-ring-arc" cx="36" cy="34" r="13.5" stroke-dasharray="84.82" stroke-dashoffset="84.82" transform="rotate(-90 36 34)" />
+            <path class="gn-uc-ring-arrow" d="M 36 27.5 L 36 39 M 31.5 34.8 L 36 39.5 L 40.5 34.8" />
+          </g>
+        </svg>
+      </button>
     </div>
   </div>
   <script src="../shared/audio.js"></script>

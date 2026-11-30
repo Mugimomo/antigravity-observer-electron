@@ -21,6 +21,9 @@ contextBridge.exposeInMainWorld('nekoDesktop', {
   downloadUpdate: () => ipcRenderer.invoke('neko:download-update'),
   installUpdate: () => ipcRenderer.invoke('neko:install-update'),
   openReleasePage: () => ipcRenderer.invoke('neko:open-release-page'),
+  updateCueClick: () => ipcRenderer.invoke('neko:update-cue-click'),
+  updateCueDismiss: () => ipcRenderer.invoke('neko:update-cue-dismiss'),
+  previewUpdateCue: () => ipcRenderer.invoke('neko:preview-update-cue'),
 
   // Pet drag & clicks
   petDragStart: () => ipcRenderer.send('neko:pet-drag-start'),

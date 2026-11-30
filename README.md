@@ -1,6 +1,6 @@
 # Antigravity Observer Electron · 独立桌面猫娘额度与跨对话观察挂件
 
-[![version](https://img.shields.io/badge/version-v0.3.0-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
+[![version](https://img.shields.io/badge/version-v0.3.1-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Antigravity](https://img.shields.io/badge/Antigravity-2.36.0-8b5cf6.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Platform](https://img.shields.io/badge/Platform-Windows-10b981.svg)](#快速开始)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
@@ -73,7 +73,7 @@ npm run build:all        # 同时打包单文件版 + 安装包
 
 ### 应用内更新
 
-安装版和便携版会在启动后自动检查 GitHub Release，也可以在托盘或「设置 → 版本与更新」手动检查。安装版可在应用内下载更新，点击「立即安装并重启」后静默覆盖安装。便携版会提示新版本，并打开 Release 页面供手动下载替换。
+安装版和便携版会在启动后自动检查 GitHub Release，也可以在托盘或「设置 → 版本与更新」手动检查。检测到新版本时，猫娘耳畔会自动弹出 RPG 任务叹号与漫画风强调线提示（附可选静音提示音，左键直达更新卡片、右键暂时忽略当前版本）；安装版可在应用内下载并点击「立即安装并重启」静默覆盖安装，便携版则可一键打开 Release 页面手动下载替换。
 
 ### 发布新版本
 

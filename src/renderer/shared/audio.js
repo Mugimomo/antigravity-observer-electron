@@ -252,6 +252,11 @@
       }
     }
 
+    playUpdateAlert() {
+      if (!this.prefs.soundEnabled) return;
+      this.playKeyed('combo_chime', this.soundsB64.combo_chime, 0, 'release');
+    }
+
     playReviewAlert() {
       if (!this.prefs.soundEnabled) return;
       this.playKeyed('review_alert', this.soundsB64.review_alert, 0, 'alert');

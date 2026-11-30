@@ -36,6 +36,8 @@ const DEFAULT_PREFS = {
   turnCostBubble: true,
   reviewAlertEnabled: true,
   reviewAlertSound: true,
+  updateCueSound: true,
+  dismissedUpdateVersion: '',
   focusAntigravityOnReviewClick: true,
   fullscreenHide: true,
   allowReviewInFullscreen: true,
@@ -146,6 +148,10 @@ function normalizePrefs(raw) {
   merged.turnCostBubble = merged.turnCostBubble !== false;
   merged.reviewAlertEnabled = merged.reviewAlertEnabled !== false;
   merged.reviewAlertSound = merged.reviewAlertSound !== false;
+  merged.updateCueSound = merged.updateCueSound !== false;
+  merged.dismissedUpdateVersion = typeof merged.dismissedUpdateVersion === 'string'
+    ? merged.dismissedUpdateVersion.trim().replace(/^v/i, '').trim().slice(0, 48)
+    : '';
   merged.focusAntigravityOnReviewClick = merged.focusAntigravityOnReviewClick !== false;
   merged.fullscreenHide = merged.fullscreenHide !== false;
   merged.allowReviewInFullscreen = merged.allowReviewInFullscreen !== false;

@@ -25,28 +25,29 @@ body {
   flex-direction: column;
   align-items: flex-end;
   justify-content: flex-end;
-  padding: 22px 0 0 8px;
+  padding: var(--gn-pad-y, 22px) 0 0 var(--gn-pad-x, 8px);
   transition: opacity 0.2s ease;
 }
 
 #pet-root.is-left {
   align-items: flex-start;
-  padding: 22px 8px 0 0;
+  padding: var(--gn-pad-y, 22px) var(--gn-pad-x, 8px) 0 0;
 }
 
 #pet-root.is-top {
   justify-content: flex-start;
-  padding: 0 0 22px 8px;
+  padding: 0 0 var(--gn-pad-y, 22px) var(--gn-pad-x, 8px);
 }
 
 #pet-root.is-left.is-top {
   align-items: flex-start;
   justify-content: flex-start;
-  padding: 0 8px 22px 0;
+  padding: 0 var(--gn-pad-x, 8px) var(--gn-pad-y, 22px) 0;
 }
 
 .gn-stage {
   position: relative;
+  flex-shrink: 0;
   width: var(--gn-size, 112px);
   height: var(--gn-size, 112px);
   display: flex;
@@ -262,4 +263,280 @@ body {
   0% { opacity: 0; transform: translate(-50%, 0) scale(0.6); }
   20% { opacity: 1; transform: translate(-50%, -10px) scale(1.12); }
   100% { opacity: 0; transform: translate(-50%, -40px) scale(0.85); }
+}
+
+/* RPG Quest Exclamation + Manga Emphasis Lines Update Cue */
+.gn-update-cue {
+  position: absolute;
+  z-index: 12;
+  left: max(calc(6px - var(--gn-pad-x, 8px)), calc(var(--gn-size, 112px) * 0.22 - var(--gn-cue-size, 47px)));
+  top: max(calc(6px - var(--gn-pad-y, 22px)), calc(var(--gn-size, 112px) * 0.24 - var(--gn-cue-size, 47px) * 0.78));
+  width: var(--gn-cue-size, 47px);
+  height: var(--gn-cue-size, 47px);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  transform-origin: 62% 72%;
+  scale: 1;
+  filter: drop-shadow(0 2px 5px rgba(20, 14, 46, 0.36));
+  transition: scale 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s ease;
+}
+
+.gn-update-cue.is-visible {
+  display: inline-flex;
+  animation: gnQuestFloat 2.4s ease-in-out infinite;
+}
+
+.gn-update-cue.is-visible.is-pop {
+  animation:
+    gnQuestPop 0.56s cubic-bezier(0.22, 1.32, 0.36, 1) 1,
+    gnQuestFloat 2.4s ease-in-out 0.56s infinite;
+}
+
+#pet-root.is-left .gn-update-cue {
+  left: auto;
+  right: max(calc(6px - var(--gn-pad-x, 8px)), calc(var(--gn-size, 112px) * 0.22 - var(--gn-cue-size, 47px)));
+  transform-origin: 38% 72%;
+}
+
+#pet-root.is-top .gn-update-cue {
+  top: 2px;
+}
+
+.gn-update-cue:hover {
+  scale: 1.14;
+  filter: drop-shadow(0 3px 9px rgba(251, 191, 36, 0.56));
+}
+
+.gn-update-cue[data-stage="downloaded"]:hover {
+  filter: drop-shadow(0 3px 9px rgba(52, 211, 153, 0.58));
+}
+
+.gn-update-cue:active {
+  scale: 0.91;
+}
+
+.gn-uc-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#pet-root.is-left .gn-uc-svg {
+  transform: scaleX(-1);
+}
+
+.gn-uc-aura {
+  fill: url(#gnUcGlowGold);
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gnUcAuraPulse 2.4s ease-in-out infinite;
+}
+
+.gn-update-cue[data-stage="downloaded"] .gn-uc-aura {
+  fill: url(#gnUcGlowMint);
+}
+
+.gn-update-cue[data-stage="downloading"] .gn-uc-aura {
+  opacity: 0.3;
+}
+
+.gn-uc-bang {
+  transform-box: fill-box;
+  transform-origin: 50% 78%;
+  transform: rotate(-7deg);
+}
+
+.gn-uc-stem,
+.gn-uc-dot {
+  fill: url(#gnUcGold);
+  stroke: #3b2d5e;
+  stroke-width: 4.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke fill;
+}
+
+.gn-update-cue[data-stage="downloaded"] .gn-uc-stem,
+.gn-update-cue[data-stage="downloaded"] .gn-uc-dot {
+  fill: url(#gnUcMint);
+}
+
+.gn-uc-gloss {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  opacity: 0.92;
+}
+
+.gn-uc-gloss-dot {
+  fill: #ffffff;
+  opacity: 0.9;
+}
+
+.gn-uc-sparkle {
+  fill: #fffbeb;
+  stroke: #3b2d5e;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gnUcSparkleTwinkle 2.1s ease-in-out infinite;
+}
+
+.gn-update-cue[data-stage="downloaded"] .gn-uc-sparkle {
+  fill: #a7f3d0;
+  animation-duration: 1.4s;
+}
+
+/* Manga Emphasis Lines */
+.gn-uc-line {
+  fill: #fde047;
+  stroke: #3b2d5e;
+  stroke-width: 3.8;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  paint-order: stroke fill;
+  transform-box: fill-box;
+  transform-origin: 82% 82%;
+}
+
+.gn-update-cue[data-stage="downloaded"] .gn-uc-line {
+  fill: #6ee7b7;
+}
+
+.gn-update-cue[data-stage="downloading"] .gn-uc-line {
+  fill: #c4b5fd;
+}
+
+.gn-update-cue[data-stage="downloading"] .gn-uc-lines {
+  opacity: 0.72;
+}
+
+.gn-uc-line-1 {
+  animation: gnMangaPulse 2.2s ease-in-out 0s infinite;
+}
+
+.gn-uc-line-2 {
+  animation: gnMangaPulse 2.2s ease-in-out 0.16s infinite;
+}
+
+.gn-uc-line-3 {
+  animation: gnMangaPulse 2.2s ease-in-out 0.32s infinite;
+}
+
+.gn-update-cue.is-pop .gn-uc-line-1 {
+  animation: gnMangaBurst 0.5s cubic-bezier(0.22, 1.3, 0.36, 1) 0.04s 1, gnMangaPulse 2.2s ease-in-out 0.56s infinite;
+}
+
+.gn-update-cue.is-pop .gn-uc-line-2 {
+  animation: gnMangaBurst 0.5s cubic-bezier(0.22, 1.3, 0.36, 1) 0.09s 1, gnMangaPulse 2.2s ease-in-out 0.72s infinite;
+}
+
+.gn-update-cue.is-pop .gn-uc-line-3 {
+  animation: gnMangaBurst 0.5s cubic-bezier(0.22, 1.3, 0.36, 1) 0.14s 1, gnMangaPulse 2.2s ease-in-out 0.88s infinite;
+}
+
+.gn-update-cue:hover .gn-uc-line {
+  animation-duration: 0.9s;
+}
+
+/* Compact Download Progress Ring */
+.gn-uc-ring {
+  display: none;
+}
+
+.gn-update-cue[data-stage="downloading"] .gn-uc-bang {
+  display: none;
+}
+
+.gn-update-cue[data-stage="downloading"] .gn-uc-ring {
+  display: inline;
+}
+
+.gn-uc-ring-bg {
+  fill: rgba(18, 16, 36, 0.9);
+  stroke: #3b2d5e;
+  stroke-width: 2.8;
+}
+
+.gn-uc-ring-track {
+  fill: none;
+  stroke: rgba(148, 163, 184, 0.26);
+  stroke-width: 3.8;
+}
+
+.gn-uc-ring-arc {
+  fill: none;
+  stroke: url(#gnUcProg);
+  stroke-width: 3.8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.2s ease;
+}
+
+.gn-uc-ring-arrow {
+  fill: none;
+  stroke: #e0e7ff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: gnUcArrowBob 1.1s ease-in-out infinite;
+}
+
+@keyframes gnQuestPop {
+  0% { opacity: 0; transform: scale(0.22) translateY(9px) rotate(-18deg); }
+  45% { opacity: 1; transform: scale(1.22, 0.88) translateY(-4px) rotate(6deg); }
+  72% { transform: scale(0.93, 1.07) translateY(1px) rotate(-3deg); }
+  100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); }
+}
+
+@keyframes gnQuestFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes gnMangaBurst {
+  0% { opacity: 0; transform: scale(0.2) translate(6px, 6px); }
+  55% { opacity: 1; transform: scale(1.25) translate(-2.5px, -2.5px); }
+  100% { opacity: 1; transform: scale(1) translate(0, 0); }
+}
+
+@keyframes gnMangaPulse {
+  0%, 100% { opacity: 0.96; transform: scale(1) translate(0, 0); }
+  42% { opacity: 1; transform: scale(1.1) translate(-1.4px, -1.4px); }
+  70% { opacity: 0.72; transform: scale(0.93) translate(0.6px, 0.6px); }
+}
+
+@keyframes gnUcAuraPulse {
+  0%, 100% { opacity: 0.72; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+@keyframes gnUcSparkleTwinkle {
+  0%, 100% { opacity: 0.9; transform: scale(0.85) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.16) rotate(16deg); }
+}
+
+@keyframes gnUcArrowBob {
+  0%, 100% { transform: translateY(-1px); }
+  50% { transform: translateY(2px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gn-update-cue.is-visible,
+  .gn-uc-aura,
+  .gn-uc-sparkle,
+  .gn-uc-line,
+  .gn-uc-ring-arrow {
+    animation: none !important;
+  }
 }

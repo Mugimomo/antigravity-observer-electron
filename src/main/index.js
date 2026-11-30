@@ -12,6 +12,7 @@ const { WindowManager } = require('./window-manager');
 const { WindowsFullscreenMonitor } = require('./windows-fullscreen');
 const { focusAntigravityWindow } = require('./focus-antigravity');
 const { AppUpdater } = require('./updater');
+const { computeUpdateCueState } = require('./update-cue');
 
 const REVIEW_BUBBLE_AUTO_HIDE_MS = 4000;
 const TURN_BUBBLE_AUTO_HIDE_MS = 10000;
@@ -30,6 +31,7 @@ const BUILTIN_DIALOGUES = [
 ];
 
 const IS_SMOKE_TEST = process.argv.includes('--smoke-test');
+const PREVIEW_UPDATE_ARG = process.argv.find((a) => a === '--preview-update' || a.startsWith('--preview-update='));
 
 const singleInstanceLock = IS_SMOKE_TEST ? true : app.requestSingleInstanceLock();
 if (!singleInstanceLock) {
@@ -82,8 +84,109 @@ const runtime = {
   bubbleTimer: null,
   turnSettleTimers: new Set(),
   snapshot: stateMachine.getSnapshot(),
-  updateState: null
+  updateState: null,
+  previewUpdateState: null,
+  dismissedDownloadingVersion: '',
+  dismissedDownloadedVersion: '',
+  alertedUpdateCueKeys: new Set()
 };
+
+function makePreviewUpdateState(stage) {
+  const base = runtime.updateState || updater.getState();
+  const baseVer = base.currentVersion || app.getVersion() || '0.3.0';
+  if (stage === 'available') {
+    return {
+      ...base,
+      stage: 'available',
+      latestVersion: '9.9.0',
+      percent: 0,
+      transferred: 0,
+      total: 0,
+      bytesPerSecond: 0,
+      releaseNotes: '预览效果：猫娘耳畔弹出 RPG 金色任务叹号 + 漫画三道强调线。\n左键点叹号可直达本卡片，右键可暂时收起提醒。',
+      message: '发现新版本 v9.9.0（预览效果）',
+      isPreview: true
+    };
+  }
+  if (stage === 'downloading') {
+    return {
+      ...base,
+      stage: 'downloading',
+      latestVersion: '9.9.0',
+      percent: 64,
+      transferred: 75 * 1024 * 1024,
+      total: 118 * 1024 * 1024,
+      bytesPerSecond: 4.8 * 1024 * 1024,
+      releaseNotes: '预览效果：下载中态将叹号切换为紧凑环形进度圈。',
+      message: '正在下载安装包…（预览效果）',
+      isPreview: true
+    };
+  }
+  if (stage === 'downloaded') {
+    return {
+      ...base,
+      stage: 'downloaded',
+      latestVersion: '9.9.0',
+      percent: 100,
+      transferred: 118 * 1024 * 1024,
+      total: 118 * 1024 * 1024,
+      bytesPerSecond: 0,
+      releaseNotes: '预览效果：下载完成后叹号变为翡翠绿星芒态，提醒可立即安装重启。',
+      message: `v${baseVer} → v9.9.0 已就绪（预览效果）`,
+      isPreview: true
+    };
+  }
+  return null;
+}
+
+function getEffectiveUpdateState() {
+  return runtime.previewUpdateState || runtime.updateState;
+}
+
+function getActiveUpdateCue() {
+  return computeUpdateCueState({
+    updateState: runtime.updateState,
+    previewState: runtime.previewUpdateState,
+    dismissedUpdateVersion: prefs.dismissedUpdateVersion,
+    dismissedDownloadingVersion: runtime.dismissedDownloadingVersion,
+    dismissedDownloadedVersion: runtime.dismissedDownloadedVersion
+  });
+}
+
+function emitUpdateCueEffects(cue) {
+  if (!cue || !wm || IS_SMOKE_TEST) return;
+
+  const isVisibleOnDesktop = prefs.enabled !== false && !(runtime.isFullscreen && prefs.fullscreenHide !== false);
+  if (!isVisibleOnDesktop) return;
+
+  const shouldPop = cue.stage === 'available' || cue.stage === 'downloaded';
+  if (!shouldPop) return;
+
+  const alertKey = `${cue.stage}:${cue.version || 'next'}`;
+  if (cue.isPreview) {
+    wm.sendToPet('neko:pet-effect', { kind: 'update-pop', stage: cue.stage });
+    if (cue.stage === 'available' && prefs.soundEnabled !== false && prefs.updateCueSound !== false) {
+      wm.sendToPet('neko:sound-cue', { kind: 'update-alert' });
+    }
+    return;
+  }
+
+  if (!runtime.alertedUpdateCueKeys.has(alertKey)) {
+    runtime.alertedUpdateCueKeys.add(alertKey);
+    wm.sendToPet('neko:pet-effect', { kind: 'update-pop', stage: cue.stage });
+    if (cue.stage === 'available' && prefs.soundEnabled !== false && prefs.updateCueSound !== false) {
+      wm.sendToPet('neko:sound-cue', { kind: 'update-alert' });
+    }
+  }
+}
+
+function syncUpdateCue() {
+  const cue = getActiveUpdateCue();
+  if (wm) {
+    wm.setPetUpdateCue(Boolean(cue), prefs.anchor);
+  }
+  return cue;
+}
 
 const updater = new AppUpdater({
   app,
@@ -94,11 +197,32 @@ const updater = new AppUpdater({
     const previous = runtime.updateState;
     runtime.updateState = state;
     if (previous && previous.stage === 'downloaded' && state.stage === 'error' && tray) isQuitting = false;
-    if (wm) wm.broadcastAll('neko:update-state', state);
-    if (!previous || previous.stage !== state.stage || previous.latestVersion !== state.latestVersion) refreshTrayMenu();
+    const prevStage = previous ? previous.stage : '';
+    const prevVer = previous ? previous.latestVersion : '';
+    const stageChanged = prevStage !== state.stage || prevVer !== state.latestVersion;
+    if (stageChanged && state.stage !== 'idle') {
+      runtime.previewUpdateState = null;
+    }
+    const cue = syncUpdateCue();
+    if (wm) {
+      wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
+      wm.sendToPet('neko:state', buildStatePayload());
+    }
+    if (stageChanged) {
+      emitUpdateCueEffects(cue);
+      refreshTrayMenu();
+    }
   }
 });
 runtime.updateState = updater.getState();
+
+if (!app.isPackaged && PREVIEW_UPDATE_ARG) {
+  const rawStage = PREVIEW_UPDATE_ARG.includes('=')
+    ? PREVIEW_UPDATE_ARG.split('=')[1].trim().toLowerCase()
+    : 'available';
+  const validStage = ['available', 'downloading', 'downloaded'].includes(rawStage) ? rawStage : 'available';
+  runtime.previewUpdateState = makePreviewUpdateState(validStage);
+}
 
 function fmtTokSimple(n) {
   const v = Number(n) || 0;
@@ -151,7 +275,9 @@ function clearBubbleTimer() {
 function buildStatePayload() {
   return {
     snapshot: runtime.snapshot,
-    updateState: runtime.updateState,
+    updateState: getEffectiveUpdateState(),
+    updateCue: getActiveUpdateCue(),
+    petMetrics: wm ? wm.getPetMetrics() : null,
     pose: computeDisplayPose(),
     bubbleStage: runtime.bubbleStage,
     currentDialogue: runtime.currentDialogue,
@@ -517,10 +643,67 @@ function createTray() {
 }
 
 function registerIpcHandlers() {
-  ipcMain.handle('neko:check-update', () => updater.checkForUpdates({ silent: false }));
-  ipcMain.handle('neko:download-update', () => updater.downloadUpdate());
+  ipcMain.handle('neko:check-update', () => {
+    runtime.previewUpdateState = null;
+    runtime.dismissedDownloadingVersion = '';
+    runtime.dismissedDownloadedVersion = '';
+    runtime.alertedUpdateCueKeys.clear();
+    if (prefs.dismissedUpdateVersion) {
+      prefs = prefsStore.save({ dismissedUpdateVersion: '' });
+      if (wm) wm.broadcastAll('neko:prefs', prefs);
+    }
+    return updater.checkForUpdates({ silent: false });
+  });
+  ipcMain.handle('neko:download-update', () => {
+    runtime.previewUpdateState = null;
+    runtime.dismissedDownloadingVersion = '';
+    runtime.dismissedDownloadedVersion = '';
+    return updater.downloadUpdate();
+  });
   ipcMain.handle('neko:install-update', () => updater.installUpdate());
   ipcMain.handle('neko:open-release-page', () => updater.openReleasePage());
+
+  ipcMain.handle('neko:update-cue-click', () => {
+    openPanelMode('settings', false);
+    return { ok: true };
+  });
+
+  ipcMain.handle('neko:update-cue-dismiss', () => {
+    if (runtime.previewUpdateState) {
+      runtime.previewUpdateState = null;
+      syncUpdateCue();
+      if (wm) wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
+      broadcastState();
+      return { ok: true, previewCleared: true };
+    }
+    const cue = getActiveUpdateCue();
+    if (!cue) return { ok: true };
+    if (cue.stage === 'available' && cue.version) {
+      prefs = prefsStore.save({ dismissedUpdateVersion: cue.version });
+      if (wm) wm.broadcastAll('neko:prefs', prefs);
+    } else if (cue.stage === 'downloading' && cue.version) {
+      runtime.dismissedDownloadingVersion = cue.version;
+    } else if (cue.stage === 'downloaded' && cue.version) {
+      runtime.dismissedDownloadedVersion = cue.version;
+    }
+    syncUpdateCue();
+    broadcastState();
+    return { ok: true, dismissedVersion: cue.version };
+  });
+
+  ipcMain.handle('neko:preview-update-cue', () => {
+    if (app.isPackaged) return { ok: false };
+    const order = ['available', 'downloading', 'downloaded', null];
+    const curStage = runtime.previewUpdateState ? runtime.previewUpdateState.stage : null;
+    const idx = order.indexOf(curStage);
+    const nextStage = curStage ? order[(idx + 1) % order.length] : 'available';
+    runtime.previewUpdateState = nextStage ? makePreviewUpdateState(nextStage) : null;
+    const cue = syncUpdateCue();
+    if (wm) wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
+    broadcastState();
+    if (cue) emitUpdateCueEffects(cue);
+    return { ok: true, state: getEffectiveUpdateState(), updateCue: cue };
+  });
 
   ipcMain.handle('neko:get-boot', async () => {
     return {
@@ -587,6 +770,7 @@ function registerIpcHandlers() {
   ipcMain.on('neko:pet-drag-end', () => wm.endPetDrag());
 
   ipcMain.handle('neko:pet-left-click', async () => {
+    if (wm) wm.dragState = null;
     const now = Date.now();
     if (now - runtime.lastPokeAt <= 1600) {
       runtime.pokeCombo += 1;
@@ -911,6 +1095,7 @@ app.whenReady().then(() => {
   });
 
   registerIpcHandlers();
+  syncUpdateCue();
   wm.createPetWindow(prefs);
   wm.createBubbleWindow(prefs);
   wm.createPanelWindow();

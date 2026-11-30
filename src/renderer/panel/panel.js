@@ -382,11 +382,16 @@
       : speed >= 1024 ? `${(speed / 1024).toFixed(1)} KB/s` : `${Math.round(speed)} B/s`;
     const versionText = esc(latestVersion);
     const releaseChip = '<button type="button" class="cs-chip" data-act="open-release">Release ↗</button>';
+    const previewChip = mode === 'dev'
+      ? `<button type="button" class="cs-chip${u.isPreview ? ' is-active' : ''}" data-act="preview-update-cue">${u.isPreview ? '切换预览态' : '✨ 预览叹号'}</button>`
+      : '';
     let status = u.message || '可手动检查 GitHub 上的新版本';
-    let actions = `<button type="button" class="cs-chip" data-act="check-update">检查更新</button>${releaseChip}`;
+    let actions = `<button type="button" class="cs-chip" data-act="check-update">检查更新</button>${previewChip}${releaseChip}`;
 
     if (stage === 'checking') {
       actions = `<button type="button" class="cs-chip" disabled>检查中…</button>${releaseChip}`;
+    } else if (u.isPreview) {
+      actions = `<button type="button" class="cs-chip is-active" data-act="preview-update-cue">切换下一预览态</button><button type="button" class="cs-chip" data-act="dismiss-update-cue">关闭预览</button>`;
     } else if (stage === 'available') {
       actions = canAutoInstall
         ? `<button type="button" class="cs-chip is-active" data-act="download-update">⬇ 下载 v${versionText}</button>${releaseChip}`
@@ -410,7 +415,13 @@
   }
 
   function applyUpdateState(next) {
-    if (!next || Object.keys(next).every((key) => curUpdateState?.[key] === next[key])) return;
+    if (
+      !next ||
+      (
+        Boolean(curUpdateState?.isPreview) === Boolean(next.isPreview) &&
+        Object.keys(next).every((key) => curUpdateState?.[key] === next[key])
+      )
+    ) return;
     const moveCard = isPriorityUpdate(curUpdateState) !== isPriorityUpdate(next);
     curUpdateState = next;
     updateHeaderAndFooter();
@@ -558,6 +569,7 @@
         ${toggleLine('后台完成 10s 额度播报', 'toggle-turn-bubble', curPrefs.turnCostBubble !== false)}
         ${toggleLine('完成呲牙笑彩蛋', 'toggle-easter', curPrefs.completionEasterEgg !== false)}
         ${toggleLine('完成提示音', 'toggle-done-sound', Boolean(curPrefs.completionSound))}
+        ${toggleLine('发现更新提示音', 'toggle-update-sound', curPrefs.updateCueSound !== false)}
         ${toggleLine('全屏应用自动隐藏', 'toggle-fs-hide', curPrefs.fullscreenHide !== false)}
         ${toggleLine('全屏时放行待确认提醒', 'toggle-fs-review', curPrefs.allowReviewInFullscreen !== false)}
 
@@ -803,6 +815,8 @@
       else if (act === 'download-update') void api.downloadUpdate();
       else if (act === 'install-update') void api.installUpdate();
       else if (act === 'open-release') void api.openReleasePage();
+      else if (act === 'preview-update-cue') void api.previewUpdateCue();
+      else if (act === 'dismiss-update-cue') void api.updateCueDismiss();
       else if (act === 'add-dialogue') addDialogue();
       else if (act === 'reset-frames') void api.resetFrames('').then((r) => { if (r && r.prefs) { curPrefs = r.prefs; renderSettingsTab(); } });
       else if (act === 'toggle-sound') void savePatch({ soundEnabled: !curPrefs.soundEnabled }, true);
@@ -818,6 +832,11 @@
       else if (act === 'toggle-turn-bubble') void savePatch({ turnCostBubble: curPrefs.turnCostBubble === false }, true);
       else if (act === 'toggle-easter') void savePatch({ completionEasterEgg: curPrefs.completionEasterEgg === false }, true);
       else if (act === 'toggle-done-sound') void savePatch({ completionSound: !curPrefs.completionSound }, true);
+      else if (act === 'toggle-update-sound') {
+        const next = curPrefs.updateCueSound === false;
+        void savePatch({ updateCueSound: next }, true);
+        if (next) api.testSound('update-alert');
+      }
       else if (act === 'toggle-fs-hide') void savePatch({ fullscreenHide: curPrefs.fullscreenHide === false }, true);
       else if (act === 'toggle-fs-review') void savePatch({ allowReviewInFullscreen: curPrefs.allowReviewInFullscreen === false }, true);
       else if (act === 'toggle-autolaunch') void savePatch({ autoLaunch: !curPrefs.autoLaunch }, true);

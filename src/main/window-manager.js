@@ -2,9 +2,8 @@
 
 const path = require('node:path');
 const { BrowserWindow, screen } = require('electron');
+const { computePetWindowDims, computePetBoundsForWorkArea } = require('./update-cue');
 
-const PET_PAD_INNER_X = 8;
-const PET_PAD_BADGE_Y = 22;
 const TOPMOST_LEVEL = 'screen-saver';
 
 function clamp(val, min, max) {
@@ -35,6 +34,8 @@ class WindowManager {
     this.orientation = { isLeft: false, isTop: false };
     this.currentSize = 112;
     this.currentBubbleScale = 1;
+    this.hasUpdateCue = false;
+    this.appliedUpdateCue = false;
     this.isFullscreenHidden = false;
   }
 
@@ -47,13 +48,12 @@ class WindowManager {
     return screen.getPrimaryDisplay();
   }
 
-  _getPetWindowDims(petSize) {
-    const sz = clamp(Math.round(Number(petSize) || 112), 64, 200);
-    return {
-      petSize: sz,
-      width: sz + PET_PAD_INNER_X,
-      height: sz + PET_PAD_BADGE_Y
-    };
+  _getPetWindowDims(petSize, hasUpdateCue = this.appliedUpdateCue) {
+    return computePetWindowDims(petSize, hasUpdateCue);
+  }
+
+  getPetMetrics() {
+    return this._getPetWindowDims(this.currentSize, this.appliedUpdateCue);
   }
 
   _getBubbleWindowDims(bubbleScale) {
@@ -64,29 +64,14 @@ class WindowManager {
     };
   }
 
-  _computePetBoundsFromAnchor(anchor, petSize) {
-    const dims = this._getPetWindowDims(petSize);
+  _computePetBoundsFromAnchor(anchor, petSize, hasUpdateCue = this.appliedUpdateCue) {
     const disp = this._resolveDisplay(anchor && anchor.displayId);
-    const wa = disp.workArea;
-    const a = anchor || { hAnchor: 'right', hDist: 0, vAnchor: 'bottom', vDist: 0 };
-    const maxH = Math.max(0, wa.width - dims.width);
-    const maxV = Math.max(0, wa.height - dims.height);
-    const hDist = clamp(Number(a.hDist) || 0, 0, maxH);
-    const vDist = clamp(Number(a.vDist) || 0, 0, maxV);
-    const x = a.hAnchor === 'left'
-      ? wa.x + hDist
-      : wa.x + wa.width - dims.width - hDist;
-    const y = a.vAnchor === 'top'
-      ? wa.y + vDist
-      : wa.y + wa.height - dims.height - vDist;
-
-    const bounds = {
-      x: Math.round(x),
-      y: Math.round(y),
-      width: dims.width,
-      height: dims.height
-    };
-    const orientation = this._computeOrientation(bounds, wa);
+    const { bounds, orientation } = computePetBoundsForWorkArea(
+      anchor,
+      petSize,
+      disp.workArea,
+      hasUpdateCue
+    );
     return { bounds, orientation, display: disp };
   }
 
@@ -120,7 +105,8 @@ class WindowManager {
     if (this.petWindow && !this.petWindow.isDestroyed()) return this.petWindow;
     this.currentSize = prefs.size || 112;
     this.currentBubbleScale = prefs.bubbleScale || 1;
-    const { bounds, orientation } = this._computePetBoundsFromAnchor(prefs.anchor, this.currentSize);
+    this.appliedUpdateCue = this.hasUpdateCue;
+    const { bounds, orientation } = this._computePetBoundsFromAnchor(prefs.anchor, this.currentSize, this.appliedUpdateCue);
     this.orientation = orientation;
 
     const win = new BrowserWindow({
@@ -313,8 +299,9 @@ class WindowManager {
     this.currentSize = prefs.size || 112;
     this.currentBubbleScale = prefs.bubbleScale || 1;
     if (!this.petWindow || this.petWindow.isDestroyed()) return;
+    if (!this.dragState) this.appliedUpdateCue = this.hasUpdateCue;
 
-    const { bounds, orientation } = this._computePetBoundsFromAnchor(prefs.anchor, this.currentSize);
+    const { bounds, orientation } = this._computePetBoundsFromAnchor(prefs.anchor, this.currentSize, this.appliedUpdateCue);
     this.orientation = orientation;
     this.petWindow.setBounds(bounds);
     this.repositionBubbleWindow();
@@ -327,11 +314,34 @@ class WindowManager {
   setPetSizeLive(size, anchor) {
     this.currentSize = clamp(Math.round(Number(size) || 112), 64, 200);
     if (!this.petWindow || this.petWindow.isDestroyed()) return;
-    const { bounds, orientation } = this._computePetBoundsFromAnchor(anchor, this.currentSize);
+    if (!this.dragState) this.appliedUpdateCue = this.hasUpdateCue;
+    const { bounds, orientation } = this._computePetBoundsFromAnchor(anchor, this.currentSize, this.appliedUpdateCue);
     this.orientation = orientation;
     this.petWindow.setBounds(bounds);
     this.repositionBubbleWindow();
     this._broadcastOrientation();
+  }
+
+  setPetUpdateCue(visible, anchor) {
+    const next = Boolean(visible);
+    this.hasUpdateCue = next;
+    if (!this.petWindow || this.petWindow.isDestroyed()) {
+      this.appliedUpdateCue = next;
+      return true;
+    }
+    // Defer window resize while actively dragging; keep appliedUpdateCue in sync with actual bounds
+    if (this.dragState) return false;
+    if (this.appliedUpdateCue === next) return false;
+    this.appliedUpdateCue = next;
+    const { bounds, orientation } = this._computePetBoundsFromAnchor(anchor, this.currentSize, this.appliedUpdateCue);
+    this.orientation = orientation;
+    this.petWindow.setBounds(bounds);
+    this.repositionBubbleWindow();
+    if (this.panelWindow && !this.panelWindow.isDestroyed() && this.panelWindow.isVisible()) {
+      this.positionPanelWindow();
+    }
+    this._broadcastOrientation();
+    return true;
   }
 
   startPetDrag() {
@@ -385,12 +395,14 @@ class WindowManager {
       width: b.width,
       height: b.height
     };
-    this.petWindow.setBounds(snapped);
-    this.orientation = this._computeOrientation(snapped, wa);
+    const anchor = this._computeAnchorFromBounds(snapped);
+    this.appliedUpdateCue = this.hasUpdateCue;
+    const { bounds: finalBounds, orientation: finalOri } = this._computePetBoundsFromAnchor(anchor, this.currentSize, this.appliedUpdateCue);
+    this.petWindow.setBounds(finalBounds);
+    this.orientation = finalOri;
     this.repositionBubbleWindow();
     this._broadcastOrientation();
 
-    const anchor = this._computeAnchorFromBounds(snapped);
     this.onAnchorChanged(anchor);
     return anchor;
   }
@@ -401,13 +413,14 @@ class WindowManager {
     const pet = this.petWindow.getBounds();
     const disp = screen.getDisplayMatching(pet);
     const wa = disp.workArea;
+    const petDims = this._getPetWindowDims(this.currentSize, this.appliedUpdateCue);
     const dims = this._getBubbleWindowDims(this.currentBubbleScale);
     const ori = this._computeOrientation(pet, wa);
     this.orientation = ori;
 
     const sc = clamp(Number(this.currentBubbleScale) || 1, 0.65, 1.6);
-    const topOverlap = PET_PAD_BADGE_Y + Math.round(this.currentSize * 0.11) - Math.round(9 * sc);
-    const bottomOverlap = PET_PAD_BADGE_Y + Math.round(4 * sc);
+    const topOverlap = petDims.padBadgeY + Math.round(this.currentSize * 0.11) - Math.round(9 * sc);
+    const bottomOverlap = petDims.padBadgeY + Math.round(4 * sc);
 
     const rawX = ori.isLeft
       ? pet.x + 2
@@ -499,7 +512,7 @@ class WindowManager {
   }
 
   _broadcastOrientation() {
-    this.sendToPet('neko:orientation', this.orientation);
+    this.sendToPet('neko:orientation', { ...this.orientation, metrics: this.getPetMetrics() });
     this.sendToBubble('neko:orientation', this.orientation);
   }
 

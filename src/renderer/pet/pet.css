@@ -23,10 +23,26 @@ body {
   height: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   justify-content: flex-end;
-  padding: 24px 10px 4px;
+  padding: 22px 0 0 8px;
   transition: opacity 0.2s ease;
+}
+
+#pet-root.is-left {
+  align-items: flex-start;
+  padding: 22px 8px 0 0;
+}
+
+#pet-root.is-top {
+  justify-content: flex-start;
+  padding: 0 0 22px 8px;
+}
+
+#pet-root.is-left.is-top {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 0 8px 22px 0;
 }
 
 .gn-stage {
@@ -47,8 +63,8 @@ body {
   cursor: pointer;
   touch-action: none;
   transform-origin: 50% 100%;
-  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
-  filter: drop-shadow(0 4px 10px rgba(15, 13, 38, 0.34));
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s ease;
+  filter: drop-shadow(0 1px 3px rgba(15, 13, 38, 0.22));
 }
 
 #pet-root.is-top .gn-avatar-btn {
@@ -56,7 +72,7 @@ body {
 }
 
 .gn-avatar-btn:hover {
-  filter: drop-shadow(0 6px 14px rgba(109, 40, 217, 0.42));
+  filter: drop-shadow(0 2px 4px rgba(15, 13, 38, 0.28));
 }
 
 #pet-root.is-dragging .gn-avatar-btn {
@@ -121,7 +137,7 @@ body {
 
 @keyframes gnNekoEat {
   0%, 100% { transform: translateY(0px) scale(1, 1); }
-  35% { transform: translateY(1px) scale(1.02, 0.98); }
+  35% { transform: translateY(0px) scale(1.02, 0.98); }
   70% { transform: translateY(-2px) scale(0.99, 1.02); }
 }
 
@@ -149,9 +165,13 @@ body {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  object-position: bottom center;
+  object-position: bottom right;
   opacity: 0;
   pointer-events: none;
+}
+
+#pet-root.is-top .gn-frame {
+  object-position: top right;
 }
 
 .gn-frame.is-active {
@@ -162,7 +182,7 @@ body {
 .gn-status-badge {
   position: absolute;
   top: 2px;
-  right: 8px;
+  right: 2px;
   z-index: 8;
   display: none;
   align-items: center;
@@ -181,7 +201,12 @@ body {
 
 #pet-root.is-left .gn-status-badge {
   right: auto;
-  left: 8px;
+  left: 2px;
+}
+
+#pet-root.is-top .gn-status-badge {
+  top: auto;
+  bottom: 2px;
 }
 
 .gn-status-badge.is-visible {

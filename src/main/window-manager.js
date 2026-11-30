@@ -3,9 +3,8 @@
 const path = require('node:path');
 const { BrowserWindow, screen } = require('electron');
 
-const PET_PAD_X = 20;
-const PET_PAD_TOP = 26;
-const PET_PAD_BOTTOM = 4;
+const PET_PAD_INNER_X = 8;
+const PET_PAD_BADGE_Y = 22;
 const TOPMOST_LEVEL = 'screen-saver';
 
 function clamp(val, min, max) {
@@ -52,8 +51,8 @@ class WindowManager {
     const sz = clamp(Math.round(Number(petSize) || 112), 64, 200);
     return {
       petSize: sz,
-      width: sz + PET_PAD_X,
-      height: sz + PET_PAD_TOP + PET_PAD_BOTTOM
+      width: sz + PET_PAD_INNER_X,
+      height: sz + PET_PAD_BADGE_Y
     };
   }
 
@@ -407,12 +406,12 @@ class WindowManager {
     this.orientation = ori;
 
     const sc = clamp(Number(this.currentBubbleScale) || 1, 0.65, 1.6);
-    const topOverlap = PET_PAD_TOP + Math.round(this.currentSize * 0.11) - Math.round(9 * sc);
-    const bottomOverlap = PET_PAD_BOTTOM + Math.round(4 * sc);
+    const topOverlap = PET_PAD_BADGE_Y + Math.round(this.currentSize * 0.11) - Math.round(9 * sc);
+    const bottomOverlap = PET_PAD_BADGE_Y + Math.round(4 * sc);
 
     const rawX = ori.isLeft
-      ? pet.x + 8
-      : (pet.x + pet.width) - dims.width - 8;
+      ? pet.x + 2
+      : (pet.x + pet.width) - dims.width - 2;
     const rawY = ori.isTop
       ? pet.y + pet.height - bottomOverlap
       : pet.y - dims.height + topOverlap;

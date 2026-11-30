@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { PrefsStore } = require('../src/main/prefs-store');
+const { PrefsStore, BUILTIN_SKINS, FRAME_KEYS } = require('../src/main/prefs-store');
+const { loadBootAssets } = require('../src/main/assets-loader');
 const { AntigravityTelemetry, parseQuotaSummaryResponse } = require('../src/main/antigravity-telemetry');
 
 test('PrefsStore migrates from plugin hud_prefs.json strictly read-only without modifying source file', () => {
@@ -305,5 +306,70 @@ test('AntigravityTelemetry stays online on 2.36+ cold start when GetAllCascadeTr
     assert.equal(snap.conversations[0].totalTokens, 2200);
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('fetchGeneratorMetadata computes median tok/s from responseOutputTokens and excludes thinking/spike inflation', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'neko-speed-test-'));
+  try {
+    const appDataDir = path.join(tmpRoot, 'antigravity');
+    const daemonDir = path.join(appDataDir, 'daemon');
+    fs.mkdirSync(daemonDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(daemonDir, 'hub_55443.json'),
+      JSON.stringify({ pid: process.pid, httpPort: 55443, csrfToken: 'csrf-spd' }),
+      'utf8'
+    );
+
+    const mockHttp = async ({ path: reqPath }) => {
+      if (reqPath.endsWith('/GetCascadeTrajectoryGeneratorMetadata')) {
+        return {
+          ok: true,
+          status: 200,
+          data: {
+            generatorMetadata: [
+              // Valid sample 1: 40 tok / 1s = 40 tok/s
+              { chatModel: { modelDisplayName: 'Gemini 4', streamingDuration: '1.0s', usage: { responseOutputTokens: 40, thinkingOutputTokens: 500 } } },
+              // Valid sample 2: 60 tok / 1s = 60 tok/s
+              { chatModel: { modelDisplayName: 'Gemini 4', streamingDuration: '1.0s', usage: { responseOutputTokens: 60, thinkingOutputTokens: 300 } } },
+              // Valid sample 3: 100 tok / 2s = 50 tok/s
+              { chatModel: { modelDisplayName: 'Gemini 4', streamingDuration: '2.0s', usage: { responseOutputTokens: 100 } } },
+              // Thinking-only step (no responseOutputTokens, thinkingOutputTokens > 0) -> MUST be excluded
+              { chatModel: { modelDisplayName: 'Gemini 4', streamingDuration: '1.0s', usage: { outputTokens: 500, thinkingOutputTokens: 500 } } },
+              // Unreasonable spike (>600 tok/s) -> MUST be excluded
+              { chatModel: { modelDisplayName: 'Gemini 4', streamingDuration: '1.0s', usage: { responseOutputTokens: 1200 } } }
+            ]
+          }
+        };
+      }
+      return { ok: true, status: 200, data: {} };
+    };
+
+    const telemetry = new AntigravityTelemetry({
+      appDataDir,
+      daemonDir,
+      projectsDir: path.join(tmpRoot, 'projects-missing'),
+      pluginDir: path.join(tmpRoot, 'no-plugin'),
+      httpRequest: mockHttp
+    });
+
+    const gm = await telemetry.fetchGeneratorMetadata('55555555-5555-5555-5555-555555555555', 5, true);
+    // Median of [40, 50, 60] = 50
+    assert.equal(gm.tokPerSec, 50);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('loadBootAssets loads all 7 built-in 5-frame skins cleanly', () => {
+  const bundledAssetsDir = path.resolve(__dirname, '..', 'assets');
+  assert.equal(BUILTIN_SKINS.length, 7);
+  for (const skin of BUILTIN_SKINS) {
+    const loaded = loadBootAssets({ skin, customFrames: {} }, { bundledAssetsDir, pluginAssetsDir: '' });
+    assert.ok(loaded.builtinSkins[skin], `missing skin ${skin}`);
+    for (const frame of FRAME_KEYS) {
+      assert.ok(loaded.builtinSkins[skin][frame].startsWith('data:image/webp;base64,'), `missing ${skin}/${frame}`);
+      assert.equal(loaded.frames[frame], loaded.builtinSkins[skin][frame]);
+    }
   }
 });

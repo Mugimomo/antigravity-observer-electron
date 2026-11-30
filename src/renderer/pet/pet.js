@@ -118,7 +118,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const dx = e.screenX - drag.sx;
     const dy = e.screenY - drag.sy;
-    if (!drag.moved && dx * dx + dy * dy >= 16) {
+    if (!drag.moved && dx * dx + dy * dy >= 81) {
       drag.moved = true;
       avatarBtn.classList.remove('is-pressed');
       root.classList.add('is-dragging');

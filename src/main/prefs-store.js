@@ -5,7 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const FRAME_KEYS = ['idle', 'eat', 'grin', 'xd', 'wait'];
-const BUILTIN_SKINS = ['purple', 'heterochromia'];
+const BUILTIN_SKINS = ['purple', 'heterochromia', 'sleepwear', 'maid', 'swimsuit', 'rainbow', 'winter'];
+const BUBBLE_STYLES = ['bars', 'text'];
 const SOUND_SETS = ['boing', 'nya', 'duck', 'custom'];
 
 const DEFAULT_ANCHOR = {
@@ -23,6 +24,8 @@ const DEFAULT_PREFS = {
   enabled: true,
   size: 112,
   bubbleScale: 1,
+  bubbleStyle: 'bars',
+  bubbleAutoHideSec: 8,
   opacity: 1,
   soundEnabled: true,
   soundSet: 'boing',
@@ -126,6 +129,11 @@ function normalizePrefs(raw) {
   merged.size = Number.isFinite(sz) ? Math.max(64, Math.min(200, Math.round(sz))) : DEFAULT_PREFS.size;
   const bs = Number(merged.bubbleScale);
   merged.bubbleScale = Number.isFinite(bs) ? Math.max(0.65, Math.min(1.6, Math.round(bs * 100) / 100)) : 1;
+  merged.bubbleStyle = BUBBLE_STYLES.includes(merged.bubbleStyle) ? merged.bubbleStyle : DEFAULT_PREFS.bubbleStyle;
+  const bAuto = Number(merged.bubbleAutoHideSec);
+  merged.bubbleAutoHideSec = Number.isFinite(bAuto)
+    ? (bAuto <= 0 ? 0 : Math.max(3, Math.min(60, Math.round(bAuto))))
+    : DEFAULT_PREFS.bubbleAutoHideSec;
   const op = Number(merged.opacity);
   merged.opacity = Number.isFinite(op) ? Math.max(0.35, Math.min(1, Math.round(op * 100) / 100)) : 1;
   merged.soundEnabled = merged.soundEnabled !== false;
@@ -187,6 +195,8 @@ class PrefsStore {
         ...DEFAULT_PREFS,
         size: pluginSaved.size,
         bubbleScale: pluginSaved.bubbleScale,
+        bubbleStyle: pluginSaved.bubbleStyle,
+        bubbleAutoHideSec: pluginSaved.bubbleAutoHideSec,
         opacity: pluginSaved.opacity,
         soundEnabled: pluginSaved.soundEnabled,
         soundSet: pluginSaved.soundSet,
@@ -261,6 +271,7 @@ class PrefsStore {
 module.exports = {
   FRAME_KEYS,
   BUILTIN_SKINS,
+  BUBBLE_STYLES,
   SOUND_SETS,
   DEFAULT_ANCHOR,
   DEFAULT_PREFS,

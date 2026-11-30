@@ -6,7 +6,7 @@
   const hit = document.getElementById('thought-hit');
 
   let curState = null;
-  let curPrefs = { bubbleScale: 1, focusAntigravityOnReviewClick: true };
+  let curPrefs = { bubbleScale: 1, bubbleStyle: 'bars', focusAntigravityOnReviewClick: true };
   let lastStage = 0;
 
   function applyPrefs(prefs) {
@@ -35,14 +35,81 @@
       const isOffline = snap.connectionState === 'offline';
       const isCached = Boolean(snap.quota && snap.quota.isCached);
       const rem5 = fiveH && typeof fiveH.remainingPct === 'number' ? fiveH.remainingPct : null;
+      const remWeek = weekly && typeof weekly.remainingPct === 'number' ? weekly.remainingPct : null;
+      const reset5 = fiveH ? fmtResetCompact(fiveH.resetMs || fiveH.resetAtIso || fiveH.resetAtMs) : '';
+      const resetWeek = weekly ? fmtResetCompact(weekly.resetMs || weekly.resetAtIso || weekly.resetAtMs) : '';
+      const counts = snap.counts || { waiting: 0, running: 0 };
+
+      if ((curPrefs.bubbleStyle || 'bars') !== 'text') {
+        const renderBarRow = (label, pct, rightText, fillCol) => {
+          const w = pct === null || pct === undefined ? 0 : Math.max(2, Math.min(100, Number(pct) || 0));
+          return `
+            <div class="gn-th-bar-row">
+              <div class="gn-th-bar-meta">
+                <span>${esc(label)}</span>
+                <span class="gn-th-bar-val">${esc(rightText)}</span>
+              </div>
+              <div class="gn-th-bar-track">
+                <div class="gn-th-bar-fill" style="width:${w}%;background:${fillCol};"></div>
+              </div>
+            </div>
+          `;
+        };
+
+        const col5h = rem5 !== null ? pctColor(rem5, true) : '#94a3b8';
+        const text5h = rem5 !== null
+          ? `剩 ${rem5}%${reset5 ? ` · ${reset5}` : ''}`
+          : (isOffline ? '离线缓存' : '同步中…');
+        const colWeek = remWeek !== null ? pctColor(remWeek, true) : '#94a3b8';
+        const textWeek = remWeek !== null
+          ? `剩 ${remWeek}%${resetWeek ? ` · ${resetWeek}` : ''}`
+          : '--';
+
+        let ctxPctVal = conv && conv.contextPct !== null && conv.contextPct !== undefined ? conv.contextPct : null;
+        let colCtx = ctxPctVal === null ? '#94a3b8' : pctColor(ctxPctVal, false);
+        let textCtx = '暂无对话';
+        if (counts.waiting > 0) {
+          const w0 = (snap.waitingProjects && snap.waitingProjects[0]) || null;
+          ctxPctVal = 100;
+          colCtx = '#f59e0b';
+          textCtx = `⚠️ ${counts.waiting}待确认${w0 ? ` · ${w0.projectName.slice(0, 8)}` : ''}`;
+        } else if (conv && ctxPctVal !== null) {
+          const runPrefix = counts.running > 0 ? '⚡ ' : (conv.isPinned ? '📌 ' : '');
+          textCtx = `${runPrefix}${ctxPctVal}% (${fmtTok(conv.contextTokens)}/${conv.contextMaxTokens ? fmtTok(conv.contextMaxTokens) : '?'})`;
+        } else if (conv) {
+          const runPrefix = counts.running > 0 ? '⚡ ' : (conv.isPinned ? '📌 ' : '');
+          textCtx = `${runPrefix}${fmtTok(conv.contextTokens)}`;
+        } else if (isOffline) {
+          textCtx = '等待启动';
+        }
+
+        let footText = '';
+        if (conv && conv.totalTokens > 0) {
+          footText = `已用 ${fmtTok(conv.totalTokens)} tok${isOffline || isCached ? ' · 缓存' : ''}`;
+        } else if (snap.usageStats && snap.usageStats.todayTokens > 0) {
+          footText = `今日 ${fmtTok(snap.usageStats.todayTokens)} tok${isOffline ? ' · 离线' : ''}`;
+        } else {
+          footText = isOffline ? '离线模式' : grpShort;
+        }
+
+        return `
+          <div class="gn-th-bars">
+            ${renderBarRow('5h 额度', rem5, text5h, col5h)}
+            ${renderBarRow('周额度', remWeek, textWeek, colWeek)}
+            ${renderBarRow('上下文', ctxPctVal, textCtx, colCtx)}
+          </div>
+          <div class="gn-th-hint">${esc(footText)}</div>
+        `;
+      }
+
       const remCol = rem5 !== null ? pctColor(rem5, true) : '#3b4b8c';
       const heroStr = rem5 !== null
         ? `剩 ${rem5}%`
         : (conv && conv.contextPct !== null ? `${conv.contextPct}%` : (isOffline ? '离线模式' : '同步中…'));
-      const reset5 = fiveH ? fmtResetCompact(fiveH.resetMs || fiveH.resetAtIso || fiveH.resetAtMs) : '';
-      const weekStr = weekly && typeof weekly.remainingPct === 'number' ? `周剩 ${weekly.remainingPct}%` : '';
+      const weekStr = remWeek !== null
+        ? `周剩 ${remWeek}%${resetWeek ? ` (${resetWeek})` : ''}`
+        : '';
 
-      const counts = snap.counts || { waiting: 0, running: 0 };
       const shortTitle = conv
         ? String(conv.title || conv.projectName || conv.id.slice(0, 6)).slice(0, 10)
         : '';
@@ -65,7 +132,7 @@
         line2 = isOffline ? '等待 Antigravity 启动' : '暂无活跃对话';
       }
 
-      const subLine1 = [weekStr, reset5 ? `${reset5}重置` : '', isCached ? '缓存' : ''].filter(Boolean).join(' · ');
+      const subLine1 = [reset5 ? `5h ${reset5}重置` : '', weekStr, isCached ? '缓存' : ''].filter(Boolean).join(' · ');
       return `
         <div class="gn-th-label">${esc(grpShort)} 5h 额度${isOffline ? ' (离线)' : ''}</div>
         <div class="gn-th-hero" style="color:${remCol};">${esc(heroStr)}</div>
@@ -136,16 +203,15 @@
     const stageChanged = allowFade && lastStage > 0 && lastStage !== stage;
     lastStage = stage;
 
-    if (stageChanged) {
-      hit.classList.add('is-fading');
-      setTimeout(() => {
-        hit.__html = nextHtml;
-        hit.innerHTML = nextHtml;
-        hit.classList.remove('is-fading');
-      }, 120);
-    } else if (hit.__html !== nextHtml) {
+    hit.classList.remove('is-fading');
+    if (hit.__html !== nextHtml) {
       hit.__html = nextHtml;
       hit.innerHTML = nextHtml;
+      if (stageChanged) {
+        hit.classList.add('is-fading');
+        void hit.offsetWidth;
+        hit.classList.remove('is-fading');
+      }
     }
   }
 
@@ -155,13 +221,19 @@
     e.preventDefault();
     e.stopPropagation();
     const now = Date.now();
-    if (now - lastClickAt < 180) return;
+    if (now - lastClickAt < 80) return;
     lastClickAt = now;
     void api.bubbleClick();
   }
 
   hit.addEventListener('pointerdown', triggerBubbleClick);
   hit.addEventListener('click', triggerBubbleClick);
+  hit.addEventListener('mouseenter', () => {
+    if (api.bubbleHover) api.bubbleHover(true);
+  });
+  hit.addEventListener('mouseleave', () => {
+    if (api.bubbleHover) api.bubbleHover(false);
+  });
 
   api.onPrefs(applyPrefs);
   api.onOrientation(applyOrientation);

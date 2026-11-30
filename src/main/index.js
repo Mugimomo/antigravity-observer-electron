@@ -64,6 +64,8 @@ const runtime = {
   isFullscreen: false,
   fullscreenReviewOverride: false,
   bubbleStage: 0, // 0=closed, 1=quota+conv, 2=dialogue, 3=turn-end, 4=review-alert
+  bubbleHovered: false,
+  bubbleAutoHideMs: 0,
   currentDialogue: '',
   lastDialogueText: '',
   turnSummary: null,
@@ -172,21 +174,23 @@ function broadcastState() {
   updateTrayTooltip();
 }
 
-function showBubble(stage, options = {}) {
+function getInteractiveBubbleAutoHideMs() {
+  const sec = Number(prefs.bubbleAutoHideSec);
+  if (!Number.isFinite(sec)) return 8000;
+  return sec > 0 ? sec * 1000 : 0;
+}
+
+function armBubbleAutoHide(stage, ms) {
   clearBubbleTimer();
-  runtime.bubbleStage = stage;
-  if (stage === 0) {
-    runtime.currentDialogue = '';
-    runtime.turnSummary = null;
-    runtime.activeReviewAlert = null;
-    runtime.fullscreenReviewOverride = false;
-  }
-  if (options.autoHideMs > 0) {
+  runtime.bubbleAutoHideMs = ms > 0 ? ms : 0;
+  if (ms > 0 && !runtime.bubbleHovered) {
     const targetStage = stage;
     runtime.bubbleTimer = setTimeout(() => {
       runtime.bubbleTimer = null;
       if (runtime.bubbleStage === targetStage) {
         runtime.bubbleStage = 0;
+        runtime.bubbleHovered = false;
+        runtime.bubbleAutoHideMs = 0;
         if (targetStage === 3) runtime.turnSummary = null;
         if (targetStage === 4) {
           runtime.activeReviewAlert = null;
@@ -194,7 +198,22 @@ function showBubble(stage, options = {}) {
         }
         broadcastState();
       }
-    }, options.autoHideMs);
+    }, ms);
+  }
+}
+
+function showBubble(stage, options = {}) {
+  clearBubbleTimer();
+  runtime.bubbleStage = stage;
+  if (stage === 0) {
+    runtime.bubbleHovered = false;
+    runtime.bubbleAutoHideMs = 0;
+    runtime.currentDialogue = '';
+    runtime.turnSummary = null;
+    runtime.activeReviewAlert = null;
+    runtime.fullscreenReviewOverride = false;
+  } else {
+    armBubbleAutoHide(stage, Number(options.autoHideMs) || 0);
   }
   broadcastState();
 }
@@ -505,6 +524,9 @@ function registerIpcHandlers() {
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'autoLaunch') && prefs.autoLaunch !== prevAutoLaunch) {
       syncAutoLaunch(prefs.autoLaunch);
     }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'bubbleAutoHideSec') && (runtime.bubbleStage === 1 || runtime.bubbleStage === 2)) {
+      armBubbleAutoHide(runtime.bubbleStage, getInteractiveBubbleAutoHideMs());
+    }
     wm.applyPetPrefs(prefs);
     wm.broadcastAll('neko:prefs', prefs);
     syncWindowVisibility();
@@ -558,16 +580,26 @@ function registerIpcHandlers() {
       void focusAntigravityWindow();
     }
 
+    const panelWasOpen = Boolean(runtime.panelMode);
     if (runtime.panelMode) {
       runtime.panelMode = '';
       wm.hidePanelWindow();
     }
-    runtime.turnSummary = null;
-    runtime.activeReviewAlert = null;
-    runtime.currentDialogue = '';
-    showBubble(1);
-    void runPoll(true);
-    return { isCombo, patCount: nextPat, focusedAntigravity: hasWaiting };
+
+    const autoHideMs = getInteractiveBubbleAutoHideMs();
+    if (hasWaiting || panelWasOpen || runtime.bubbleStage === 0 || runtime.bubbleStage === 3 || runtime.bubbleStage === 4) {
+      runtime.turnSummary = null;
+      runtime.activeReviewAlert = null;
+      runtime.currentDialogue = '';
+      showBubble(1, { autoHideMs });
+      void runPoll(true);
+    } else if (runtime.bubbleStage === 1) {
+      runtime.currentDialogue = pickRandomDialogue();
+      showBubble(2, { autoHideMs });
+    } else {
+      showBubble(0);
+    }
+    return { isCombo, patCount: nextPat, focusedAntigravity: hasWaiting, stage: runtime.bubbleStage };
   });
 
   ipcMain.handle('neko:pet-right-click', async () => {
@@ -599,7 +631,7 @@ function registerIpcHandlers() {
     }
     if (runtime.bubbleStage === 1) {
       runtime.currentDialogue = pickRandomDialogue();
-      showBubble(2);
+      showBubble(2, { autoHideMs: getInteractiveBubbleAutoHideMs() });
       return { stage: 2 };
     }
     showBubble(0);
@@ -609,6 +641,18 @@ function registerIpcHandlers() {
   ipcMain.handle('neko:bubble-close', async () => {
     showBubble(0);
     return { ok: true };
+  });
+
+  ipcMain.on('neko:bubble-hover', (_event, hovered) => {
+    const isHov = Boolean(hovered);
+    if (runtime.bubbleHovered === isHov) return;
+    runtime.bubbleHovered = isHov;
+    if (runtime.bubbleStage === 0) return;
+    if (isHov) {
+      clearBubbleTimer();
+    } else if (runtime.bubbleAutoHideMs > 0) {
+      armBubbleAutoHide(runtime.bubbleStage, runtime.bubbleAutoHideMs);
+    }
   });
 
   ipcMain.handle('neko:set-panel-mode', async (_event, mode) => {

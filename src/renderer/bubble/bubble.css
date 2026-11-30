@@ -148,6 +148,63 @@ body {
 .gn-th-hint {
   margin-top: 2px;
   font-size: calc(8.8px * var(--gn-bubble-scale, 1));
-  color: #94a3b8;
-  font-weight: 600;
+  color: #64748b;
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: 82%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Progress-bar click bubble mode */
+.gn-th-bars {
+  width: 82%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(3.2px * var(--gn-bubble-scale, 1));
+  text-align: left;
+}
+
+.gn-th-bar-row {
+  display: flex;
+  flex-direction: column;
+  gap: calc(1.5px * var(--gn-bubble-scale, 1));
+}
+
+.gn-th-bar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: calc(8.9px * var(--gn-bubble-scale, 1));
+  font-weight: 700;
+  color: #3b4b8c;
+  line-height: 1.12;
+  font-variant-numeric: tabular-nums;
+}
+
+.gn-th-bar-meta span:first-child {
+  flex-shrink: 0;
+}
+
+.gn-th-bar-val {
+  color: #0f172a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gn-th-bar-track {
+  width: 100%;
+  height: calc(4.5px * var(--gn-bubble-scale, 1));
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.28);
+  overflow: hidden;
+}
+
+.gn-th-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.22s ease, background 0.22s ease;
 }

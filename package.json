@@ -1,7 +1,7 @@
 {
   "name": "antigravity-observer-electron",
   "productName": "Antigravity Neko",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Mugimomo",
   "description": "独立桌面版 Google Antigravity 猫娘额度与跨对话状态监测挂件（无需修改 app.asar）",
   "main": "src/main/index.js",

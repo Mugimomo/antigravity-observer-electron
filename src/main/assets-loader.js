@@ -64,17 +64,20 @@ function firstExistingFile(candidates) {
 
 function loadBootAssets(prefs, { bundledAssetsDir, pluginAssetsDir }) {
   const roots = [bundledAssetsDir, pluginAssetsDir].filter(Boolean);
-  const builtinSkins = { purple: {}, heterochromia: {} };
+  const builtinSkins = Object.fromEntries(BUILTIN_SKINS.map((id) => [id, {}]));
 
   for (const name of FRAME_KEYS) {
     const purplePath = firstExistingFile(roots.map((r) => path.join(r, 'frames', `${name}.webp`)));
     const purpleUrl = readImageDataUrl(purplePath, 2 * 1024 * 1024);
     if (purpleUrl) builtinSkins.purple[name] = purpleUrl;
 
-    const heteroPath = firstExistingFile(roots.map((r) => path.join(r, 'skins', 'heterochromia', `${name}.webp`)));
-    const heteroUrl = readImageDataUrl(heteroPath, 2 * 1024 * 1024);
-    if (heteroUrl) builtinSkins.heterochromia[name] = heteroUrl;
-    else if (purpleUrl) builtinSkins.heterochromia[name] = purpleUrl;
+    for (const skinId of BUILTIN_SKINS) {
+      if (skinId === 'purple') continue;
+      const skinPath = firstExistingFile(roots.map((r) => path.join(r, 'skins', skinId, `${name}.webp`)));
+      const skinUrl = readImageDataUrl(skinPath, 2 * 1024 * 1024);
+      if (skinUrl) builtinSkins[skinId][name] = skinUrl;
+      else if (purpleUrl) builtinSkins[skinId][name] = purpleUrl;
+    }
   }
 
   const activeSkin = (prefs && BUILTIN_SKINS.includes(prefs.skin)) ? prefs.skin : 'purple';

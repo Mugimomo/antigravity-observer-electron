@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('nekoDesktop', {
   // Bubble interactions
   bubbleClick: () => ipcRenderer.invoke('neko:bubble-click'),
   bubbleClose: () => ipcRenderer.invoke('neko:bubble-close'),
+  bubbleHover: (hovered) => ipcRenderer.send('neko:bubble-hover', Boolean(hovered)),
 
   // Panel & Observer interactions
   setPanelMode: (mode) => ipcRenderer.invoke('neko:set-panel-mode', mode),

@@ -17,6 +17,16 @@
   let curState = null;
   let isManualRefreshing = false;
 
+  const BUILTIN_SKIN_LIST = [
+    { id: 'purple', name: '经典紫瞳', chip: '💜 经典紫瞳' },
+    { id: 'heterochromia', name: '粉金异瞳', chip: '💗💛 粉金异瞳' },
+    { id: 'sleepwear', name: '星夜睡衣', chip: '🌙 星夜睡衣' },
+    { id: 'maid', name: '星语女仆', chip: '🎀 星语女仆' },
+    { id: 'swimsuit', name: '星海泳装', chip: '🌊 星海泳装' },
+    { id: 'rainbow', name: '极光幻彩', chip: '🌈 极光幻彩' },
+    { id: 'winter', name: '冬日星语', chip: '❄️ 冬日星语' }
+  ];
+
   // Local panel UI state (does NOT alter catgirl bubble pin!)
   let activeTab = 'quota'; // 'quota' | 'conversations' | 'settings'
   let selectedGroupKey = '';
@@ -368,7 +378,10 @@
     const customDialogues = Array.isArray(curPrefs.customDialogues) ? curPrefs.customDialogues : [];
     const cf = curPrefs.customFrames || {};
     const hasCustomFrame = Boolean(cf.idle || cf.eat || cf.xd || cf.grin || cf.wait);
-    const curSkin = curPrefs.skin === 'heterochromia' ? 'heterochromia' : 'purple';
+    const curSkinObj = BUILTIN_SKIN_LIST.find((s) => s.id === curPrefs.skin) || BUILTIN_SKIN_LIST[0];
+    const curSkin = curSkinObj.id;
+    const curBubbleStyle = curPrefs.bubbleStyle === 'text' ? 'text' : 'bars';
+    const curAutoHideSec = Number.isFinite(Number(curPrefs.bubbleAutoHideSec)) ? Number(curPrefs.bubbleAutoHideSec) : 8;
 
     const toggleLine = (label, act, on) => `
       <div class="cs-set-line">
@@ -385,11 +398,12 @@
       <div class="cs-card">
         <div class="cs-card-head"><span class="cs-card-title">外观与立绘</span></div>
 
-        <div class="cs-set-line">
-          <span>默认皮肤</span>
+        <div class="cs-set-row">
+          <div class="cs-set-line"><span>默认皮肤</span><span style="font-size:10.5px;color:#94a3b8;">${esc(curSkinObj.name)}</span></div>
           <div class="cs-chip-row">
-            <button type="button" class="cs-chip ${curSkin === 'purple' ? 'is-active' : ''}" data-skin="purple">💜 紫瞳</button>
-            <button type="button" class="cs-chip ${curSkin === 'heterochromia' ? 'is-active' : ''}" data-skin="heterochromia">💗💛 异瞳</button>
+            ${BUILTIN_SKIN_LIST.map((s) =>
+              `<button type="button" class="cs-chip ${curSkin === s.id ? 'is-active' : ''}" data-skin="${s.id}">${s.chip}</button>`
+            ).join('')}
           </div>
         </div>
 
@@ -406,6 +420,23 @@
               `<button type="button" class="cs-chip ${Math.abs(curBubbleScale - sc) < 0.03 ? 'is-active' : ''}" data-bubble-size="${sc}">${lbl}</button>`
             ).join('')}
             <button type="button" class="cs-chip" data-bubble-step="0.1">＋</button>
+          </div>
+        </div>
+
+        <div class="cs-set-line">
+          <span>气泡样式</span>
+          <div class="cs-chip-row">
+            <button type="button" class="cs-chip ${curBubbleStyle === 'bars' ? 'is-active' : ''}" data-bubble-style="bars">进度条</button>
+            <button type="button" class="cs-chip ${curBubbleStyle === 'text' ? 'is-active' : ''}" data-bubble-style="text">文字描述</button>
+          </div>
+        </div>
+
+        <div class="cs-set-row">
+          <div class="cs-set-line"><span>互动气泡自动收起</span><span class="gn-mono" style="color:#94a3b8;">${curAutoHideSec > 0 ? `${curAutoHideSec}s` : '关闭'}</span></div>
+          <div class="cs-chip-row">
+            ${[[0, '关闭'], [5, '5秒'], [8, '8秒'], [15, '15秒'], [30, '30秒']].map(([sec, lbl]) =>
+              `<button type="button" class="cs-chip ${curAutoHideSec === sec ? 'is-active' : ''}" data-bubble-autohide="${sec}">${lbl}</button>`
+            ).join('')}
           </div>
         </div>
 
@@ -722,6 +753,19 @@
       const cur = Number(curPrefs.bubbleScale) || 1;
       const next = Math.max(0.65, Math.min(1.6, Math.round((cur + Number(bStepEl.getAttribute('data-bubble-step'))) * 100) / 100));
       void savePatch({ bubbleScale: next }, true);
+      return;
+    }
+
+    const bStyleEl = e.target.closest('[data-bubble-style]');
+    if (bStyleEl) {
+      const st = bStyleEl.getAttribute('data-bubble-style') === 'text' ? 'text' : 'bars';
+      void savePatch({ bubbleStyle: st }, true);
+      return;
+    }
+
+    const bAutoEl = e.target.closest('[data-bubble-autohide]');
+    if (bAutoEl) {
+      void savePatch({ bubbleAutoHideSec: Number(bAutoEl.getAttribute('data-bubble-autohide')) }, true);
       return;
     }
 

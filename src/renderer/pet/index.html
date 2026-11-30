@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antigravity Neko Pet</title>
+  <link rel="stylesheet" href="./pet.css" />
+</head>
+<body>
+  <div id="pet-root" data-pose="idle">
+    <div id="status-badge" class="gn-status-badge" aria-hidden="true"></div>
+    <div class="gn-stage">
+      <div class="gn-avatar-btn" id="avatar-btn" role="button" aria-label="Gemini 猫娘桌面挂件">
+        <div class="gn-avatar-flip">
+          <div class="gn-avatar-anim">
+            <img class="gn-frame is-active" data-frame="idle" alt="idle" draggable="false" />
+            <img class="gn-frame" data-frame="eat" alt="eat" draggable="false" />
+            <img class="gn-frame" data-frame="grin" alt="grin" draggable="false" />
+            <img class="gn-frame" data-frame="xd" alt="xd" draggable="false" />
+            <img class="gn-frame" data-frame="wait" alt="wait" draggable="false" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script src="../shared/audio.js"></script>
+  <script src="./pet.js"></script>
+</body>
+</html>

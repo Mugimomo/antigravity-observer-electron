@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antigravity Neko Panel</title>
+  <link rel="stylesheet" href="./panel.css" />
+</head>
+<body>
+  <div id="panel-shell" class="cs-shell">
+    <header class="cs-topbar">
+      <div class="cs-tabs" role="tablist">
+        <button type="button" class="cs-tab is-active" data-tab="quota" role="tab">额度</button>
+        <button type="button" class="cs-tab" data-tab="conversations" role="tab">
+          <span>对话</span>
+          <span id="tab-conv-badge" class="cs-tab-badge"></span>
+        </button>
+        <button type="button" class="cs-tab" data-tab="settings" role="tab">设置</button>
+      </div>
+    </header>
+    <main id="panel-body" class="cs-body"></main>
+    <footer class="cs-footer">
+      <button type="button" id="footer-status" class="cs-footer-status" title="点击立即刷新">
+        <span id="footer-dot" class="cs-footer-dot"></span>
+        <span id="footer-text">同步中…</span>
+      </button>
+      <div class="cs-footer-actions">
+        <button type="button" id="footer-refresh" class="cs-refresh-pill" title="立即重新连接并刷新状态">
+          <span class="cs-refresh-ico" aria-hidden="true">↻</span>
+          <span id="footer-refresh-lbl">刷新</span>
+        </button>
+        <button type="button" id="footer-close" class="cs-close-pill">× 收起</button>
+      </div>
+    </footer>
+  </div>
+  <script src="../shared/format.js"></script>
+  <script src="./panel.js"></script>
+</body>
+</html>

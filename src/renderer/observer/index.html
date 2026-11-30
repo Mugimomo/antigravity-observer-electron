@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>反重力上下文观察窗口 · Antigravity Neko</title>
+  <link rel="stylesheet" href="./observer.css" />
+</head>
+<body>
+  <div class="obs-shell">
+    <header class="obs-head">
+      <div class="obs-head-left">
+        <span class="obs-title">✦ 反重力上下文观察窗口</span>
+        <span id="conn-pill" class="obs-pill">同步中</span>
+        <select id="conv-select" class="obs-select"></select>
+      </div>
+      <div class="obs-head-actions">
+        <button type="button" id="btn-refresh" class="obs-btn">🔄 刷新</button>
+        <button type="button" id="btn-focus-agy" class="obs-btn obs-btn-primary">置前 Antigravity</button>
+      </div>
+    </header>
+    <main id="obs-body" class="obs-body"></main>
+  </div>
+  <script src="../shared/format.js"></script>
+  <script src="./observer.js"></script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+{
+  "name": "antigravity-observer-electron",
+  "productName": "Antigravity Neko",
+  "version": "0.1.0",
+  "author": "Mugimomo",
+  "description": "独立桌面版 Google Antigravity 猫娘额度与跨对话状态监测挂件（无需修改 app.asar）",
+  "main": "src/main/index.js",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mugimomo/antigravity-observer-electron.git"
+  },
+  "homepage": "https://github.com/Mugimomo/antigravity-observer-electron#readme",
+  "bugs": {
+    "url": "https://github.com/Mugimomo/antigravity-observer-electron/issues"
+  },
+  "scripts": {
+    "start": "node scripts/launch.js",
+    "test": "node --test test/session-state-machine.test.js test/telemetry-offline.test.js",
+    "check": "node scripts/syntax-check.js",
+    "build:portable": "node scripts/build.js --target=portable",
+    "build:nsis": "node scripts/build.js --target=nsis",
+    "build:dir": "node scripts/build.js --target=dir",
+    "build:all": "node scripts/build.js --target=all"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.antigravity.neko.desktop",
+    "productName": "Antigravity Neko",
+    "asar": true,
+    "npmRebuild": false,
+    "compression": "normal",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "package.json",
+      "LICENSE",
+      "src/**/*",
+      "assets/**/*",
+      "!dist/**",
+      "!test/**",
+      "!scripts/**",
+      "!build/**",
+      "!*.bat",
+      "!README.md"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "artifactName": "${productName}-${version}-${arch}-${ext}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Antigravity-Neko-${version}-绿色单文件版.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Antigravity 猫娘挂件",
+      "artifactName": "Antigravity-Neko-${version}-安装版.exe"
+    }
+  },
+  "keywords": [
+    "antigravity",
+    "electron",
+    "desktop-pet",
+    "quota-monitor",
+    "gemini"
+  ],
+  "license": "MIT"
+}

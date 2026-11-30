@@ -18,10 +18,13 @@ function parseArgs(argv) {
   let skipTest = false;
   let openDist = false;
   let noEditExe = false;
+  let publish = 'never';
   for (const arg of argv) {
     if (arg.startsWith('--target=')) {
       target = arg.slice('--target='.length).trim().toLowerCase();
       hasExplicitTarget = true;
+    } else if (arg.startsWith('--publish=')) {
+      publish = arg.slice('--publish='.length);
     } else if (arg === '--interactive' || arg === '-i') {
       interactive = true;
     } else if (arg === '--skip-test') {
@@ -35,7 +38,10 @@ function parseArgs(argv) {
   if (!['portable', 'nsis', 'dir', 'all'].includes(target)) {
     throw new Error(`不支持的打包目标: ${target}（可选 portable / nsis / dir / all）`);
   }
-  return { target, hasExplicitTarget, interactive, skipTest, openDist, noEditExe };
+  if (!['always', 'never'].includes(publish)) {
+    throw new Error(`不支持的发布模式: ${publish}（可选 always / never）`);
+  }
+  return { target, hasExplicitTarget, interactive, skipTest, openDist, noEditExe, publish };
 }
 
 function promptInteractiveTarget() {
@@ -44,10 +50,10 @@ function promptInteractiveTarget() {
     console.log('     Antigravity 猫娘桌面挂件 · 快捷打包工具');
     console.log('==================================================');
     console.log('');
-    console.log('  [1] 绿色单文件版 (.exe)   - 发给朋友双击即用（推荐，默认）');
-    console.log('  [2] Windows 安装包 (.exe) - 带桌面快捷方式与卸载');
+    console.log('  [1] Windows 安装包 (.exe) - 支持应用内一键检查更新与静默升级（推荐，默认）');
+    console.log('  [2] 绿色单文件版 (.exe)   - 免安装双击即用（发给朋友方便）');
     console.log('  [3] 极速免安装文件夹      - 本地修改后快速出包测试');
-    console.log('  [4] 全部打包              - 同时生成单文件版 + 安装包');
+    console.log('  [4] 全部打包              - 同时生成安装包 + 绿色单文件版');
     console.log('  [0] 取消退出');
     console.log('');
 
@@ -65,8 +71,8 @@ function promptInteractiveTarget() {
         resolve(null);
         return;
       }
-      if (c === '2' || c === 'nsis') {
-        resolve('nsis');
+      if (c === '2' || c === 'portable') {
+        resolve('portable');
         return;
       }
       if (c === '3' || c === 'dir') {
@@ -77,7 +83,7 @@ function promptInteractiveTarget() {
         resolve('all');
         return;
       }
-      resolve('portable');
+      resolve('nsis');
     };
     rl.on('close', () => finish('1'));
     rl.question('请选择打包模式 [1-4，直接回车默认选 1]: ', (answer) => {
@@ -121,7 +127,7 @@ function formatSize(bytes) {
 async function main() {
   const parsed = parseArgs(process.argv.slice(2));
   let { target } = parsed;
-  const { hasExplicitTarget, interactive, skipTest, openDist, noEditExe } = parsed;
+  const { hasExplicitTarget, interactive, skipTest, openDist, noEditExe, publish } = parsed;
 
   if (interactive && !hasExplicitTarget) {
     const picked = await promptInteractiveTarget();
@@ -143,7 +149,8 @@ async function main() {
     runChecked(process.execPath, [
       '--test',
       path.join(PROJECT_ROOT, 'test', 'session-state-machine.test.js'),
-      path.join(PROJECT_ROOT, 'test', 'telemetry-offline.test.js')
+      path.join(PROJECT_ROOT, 'test', 'telemetry-offline.test.js'),
+      path.join(PROJECT_ROOT, 'test', 'updater.test.js')
     ]);
     console.log('');
   } else {
@@ -183,7 +190,7 @@ async function main() {
     builderArgs.push('portable', 'nsis');
   }
 
-  builderArgs.push('--x64');
+  builderArgs.push('--x64', '--publish', publish);
   if (target === 'dir') {
     builderArgs.push('--dir');
   }
@@ -226,13 +233,13 @@ async function main() {
 
   if (fs.existsSync(DIST_DIR)) {
     const entries = fs.readdirSync(DIST_DIR)
-      .filter((name) => name.endsWith('.exe') || name === 'win-unpacked')
+      .filter((name) => /\.(exe|blockmap)$/.test(name) || name === 'latest.yml' || name === 'win-unpacked')
       .map((name) => {
         const full = path.join(DIST_DIR, name);
         const st = fs.statSync(full);
         return st.isDirectory()
           ? `  - [文件夹] ${name}\\`
-          : `  - [可执行] ${name} (${formatSize(st.size)})`;
+          : `  - [${name.endsWith('.exe') ? '可执行' : '文件'}] ${name} (${formatSize(st.size)})`;
       });
     if (entries.length > 0) {
       console.log('\n产出文件：');

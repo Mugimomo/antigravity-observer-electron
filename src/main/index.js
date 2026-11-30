@@ -2,7 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, ipcMain, dialog, Menu, Tray, nativeImage, screen, powerMonitor } = require('electron');
+const { app, ipcMain, dialog, Menu, Tray, nativeImage, screen, powerMonitor, shell, net } = require('electron');
 
 const { PrefsStore, FRAME_KEYS } = require('./prefs-store');
 const { loadBootAssets, IMAGE_MIME_MAP, AUDIO_MIME_MAP, readBase64Asset, readImageDataUrl } = require('./assets-loader');
@@ -11,6 +11,7 @@ const { SessionStateMachine, selectQuotaGroupForModel } = require('./session-sta
 const { WindowManager } = require('./window-manager');
 const { WindowsFullscreenMonitor } = require('./windows-fullscreen');
 const { focusAntigravityWindow } = require('./focus-antigravity');
+const { AppUpdater } = require('./updater');
 
 const REVIEW_BUBBLE_AUTO_HIDE_MS = 4000;
 const TURN_BUBBLE_AUTO_HIDE_MS = 10000;
@@ -52,6 +53,7 @@ let assets = loadBootAssets(prefs, {
   pluginAssetsDir: path.join(prefsStore.pluginDir, 'assets')
 });
 
+let isQuitting = false;
 let wm = null;
 let tray = null;
 let fullscreenMonitor = null;
@@ -79,8 +81,24 @@ const runtime = {
   celebrateTimer: null,
   bubbleTimer: null,
   turnSettleTimers: new Set(),
-  snapshot: stateMachine.getSnapshot()
+  snapshot: stateMachine.getSnapshot(),
+  updateState: null
 };
+
+const updater = new AppUpdater({
+  app,
+  shell,
+  fetchImpl: (url, opts) => net.fetch(url, opts),
+  onBeforeInstallQuit: () => { isQuitting = true; },
+  onStateChange: (state) => {
+    const previous = runtime.updateState;
+    runtime.updateState = state;
+    if (previous && previous.stage === 'downloaded' && state.stage === 'error' && tray) isQuitting = false;
+    if (wm) wm.broadcastAll('neko:update-state', state);
+    if (!previous || previous.stage !== state.stage || previous.latestVersion !== state.latestVersion) refreshTrayMenu();
+  }
+});
+runtime.updateState = updater.getState();
 
 function fmtTokSimple(n) {
   const v = Number(n) || 0;
@@ -133,6 +151,7 @@ function clearBubbleTimer() {
 function buildStatePayload() {
   return {
     snapshot: runtime.snapshot,
+    updateState: runtime.updateState,
     pose: computeDisplayPose(),
     bubbleStage: runtime.bubbleStage,
     currentDialogue: runtime.currentDialogue,
@@ -234,6 +253,7 @@ function scheduleTurnCompletionBroadcast(completedTurn) {
     try {
       // Refresh quota briefly after turn ends so delta reflects server deduction
       const freshQuota = await telemetry.refreshQuota(true);
+      if (isQuitting) return;
       const summary = stateMachine.computeTurnSummary(
         completedTurn.convId,
         completedTurn.baseline,
@@ -304,7 +324,7 @@ function handleTelemetryEvents(events) {
 }
 
 async function runPoll(forceRefresh = false) {
-  if (pollInFlightCount > 0 && !forceRefresh) return runtime.snapshot;
+  if (isQuitting || (pollInFlightCount > 0 && !forceRefresh)) return runtime.snapshot;
   const seq = ++pollSeq;
   pollInFlightCount += 1;
   try {
@@ -312,7 +332,7 @@ async function runPoll(forceRefresh = false) {
       forceRefresh,
       pinnedConvId: stateMachine.pinnedConvId
     });
-    if (seq < latestAppliedPollSeq) return runtime.snapshot;
+    if (isQuitting || seq < latestAppliedPollSeq) return runtime.snapshot;
     latestAppliedPollSeq = seq;
     const { snapshot, events } = stateMachine.ingest(raw);
     runtime.snapshot = snapshot;
@@ -332,6 +352,7 @@ function scheduleNextPoll() {
     clearTimeout(pollTimer);
     pollTimer = null;
   }
+  if (isQuitting) return;
   const hasActive = runtime.snapshot.counts.running > 0 || runtime.snapshot.counts.waiting > 0;
   const intervalMs = hasActive ? 1200 : 2800;
   pollTimer = setTimeout(() => {
@@ -376,7 +397,7 @@ function openPanelMode(mode, triggerRefresh = false) {
   showBubble(0);
   wm.sendToPanel('neko:state', buildStatePayload());
   setTimeout(() => {
-    if (runtime.panelMode === mode) {
+    if (!isQuitting && runtime.panelMode === mode) {
       wm.showPanelWindow();
     }
   }, 24);
@@ -385,6 +406,18 @@ function openPanelMode(mode, triggerRefresh = false) {
 
 function refreshTrayMenu() {
   if (!tray || tray.isDestroyed()) return;
+  const { stage, latestVersion: v } = runtime.updateState;
+  const updateItem = stage === 'downloaded'
+    ? { label: '安装新版本 v' + v + ' 并重启', click: () => updater.installUpdate() }
+    : stage === 'downloading'
+      ? { label: '正在下载更新…', click: () => openPanelMode('settings', false) }
+      : {
+        label: stage === 'available' ? '发现新版本 v' + v : '检查更新',
+        click: () => {
+          openPanelMode('settings', false);
+          if (stage !== 'available') void updater.checkForUpdates({ silent: false });
+        }
+      };
   const menu = Menu.buildFromTemplate([
     {
       label: prefs.enabled !== false ? '隐藏猫娘挂件' : '显示猫娘挂件',
@@ -428,6 +461,7 @@ function refreshTrayMenu() {
         openPanelMode('settings', false);
       }
     },
+    updateItem,
     {
       label: '开机自动启动',
       type: 'checkbox',
@@ -442,7 +476,7 @@ function refreshTrayMenu() {
     {
       label: '退出',
       click: () => {
-        wm.destroyAll();
+        prepareForQuit();
         app.quit();
       }
     }
@@ -483,6 +517,11 @@ function createTray() {
 }
 
 function registerIpcHandlers() {
+  ipcMain.handle('neko:check-update', () => updater.checkForUpdates({ silent: false }));
+  ipcMain.handle('neko:download-update', () => updater.downloadUpdate());
+  ipcMain.handle('neko:install-update', () => updater.installUpdate());
+  ipcMain.handle('neko:open-release-page', () => updater.openReleasePage());
+
   ipcMain.handle('neko:get-boot', async () => {
     return {
       ok: true,
@@ -837,6 +876,10 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+  if (isQuitting) return;
+  updater.init();
+  if (!IS_SMOKE_TEST) updater.startAutoCheck();
+
   const appIcon = loadAppNativeIcon();
   wm = new WindowManager({
     preloadPath: PRELOAD_PATH,
@@ -937,16 +980,24 @@ app.whenReady().then(() => {
   void runPoll(true);
 });
 
-app.on('before-quit', () => {
-  if (pollTimer) clearTimeout(pollTimer);
+function prepareForQuit() {
+  isQuitting = true;
+  clearTimeout(pollTimer);
+  pollTimer = null;
   clearBubbleTimer();
+  clearTimeout(runtime.pokeTimer);
+  clearTimeout(runtime.celebrateTimer);
   for (const t of runtime.turnSettleTimers) clearTimeout(t);
   runtime.turnSettleTimers.clear();
   if (fullscreenMonitor) fullscreenMonitor.stop();
+  updater.stop();
+  if (tray && !tray.isDestroyed()) tray.destroy();
+  tray = null;
   if (wm) wm.destroyAll();
-});
+}
+
+app.on('before-quit', prepareForQuit);
 
 app.on('window-all-closed', (e) => {
-  // Keep resident in system tray
-  e.preventDefault();
+  if (!isQuitting) e.preventDefault();
 });

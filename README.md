@@ -1,6 +1,6 @@
 # Antigravity Observer Electron · 独立桌面猫娘额度与跨对话观察挂件
 
-[![version](https://img.shields.io/badge/version-v0.2.0-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
+[![version](https://img.shields.io/badge/version-v0.3.0-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Antigravity](https://img.shields.io/badge/Antigravity-2.36.0-8b5cf6.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Platform](https://img.shields.io/badge/Platform-Windows-10b981.svg)](#快速开始)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
@@ -60,9 +60,9 @@ Windows 下安装完依赖后，也可以直接双击根目录的 [`启动猫娘
 
 ---
 
-## 一键打包（生成绿色单文件 `.exe`）
+## 一键打包
 
-直接双击 [`双击一键打包.bat`](./双击一键打包.bat)，按菜单提示回车即可生成绿色单文件版（完成后自动打开 `dist\` 目录）：
+直接双击 [`双击一键打包.bat`](./双击一键打包.bat)，按回车即可生成支持应用内更新的 Windows 安装包（完成后自动打开 `dist\` 目录）：
 
 ```bash
 npm run build:portable   # 绿色单文件版 (.exe，双击即用，适合分享给朋友)
@@ -71,13 +71,21 @@ npm run build:dir        # 免安装文件夹 (dist/win-unpacked)
 npm run build:all        # 同时打包单文件版 + 安装包
 ```
 
+### 应用内更新
+
+安装版和便携版会在启动后自动检查 GitHub Release，也可以在托盘或「设置 → 版本与更新」手动检查。安装版可在应用内下载更新，点击「立即安装并重启」后静默覆盖安装。便携版会提示新版本，并打开 Release 页面供手动下载替换。
+
+### 发布新版本
+
+将 `package.json` 的版本更新到 `X.Y.Z`，提交后运行 `git tag vX.Y.Z && git push origin vX.Y.Z`。GitHub Actions 会创建草稿 Release，构建并上传 Windows 安装包、便携版和更新文件，然后发布 Release。也可以在 Actions 中手动运行 Release 工作流，使用所选分支或标签的版本，可选填匹配的标签并标记为预发布。
+
 ---
 
 ## 校验与测试
 
 ```bash
 npm run check   # 全部 JS 语法检查
-npm test        # 状态机与离线/在线遥测单元测试
+npm test        # 状态机、离线/在线遥测和更新器单元测试
 ```
 
 ---

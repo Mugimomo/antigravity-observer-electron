@@ -16,6 +16,12 @@ contextBridge.exposeInMainWorld('nekoDesktop', {
   previewSize: (size) => ipcRenderer.send('neko:preview-size', size),
   previewOpacity: (opacity) => ipcRenderer.send('neko:preview-opacity', opacity),
 
+  // App updates
+  checkUpdate: () => ipcRenderer.invoke('neko:check-update'),
+  downloadUpdate: () => ipcRenderer.invoke('neko:download-update'),
+  installUpdate: () => ipcRenderer.invoke('neko:install-update'),
+  openReleasePage: () => ipcRenderer.invoke('neko:open-release-page'),
+
   // Pet drag & clicks
   petDragStart: () => ipcRenderer.send('neko:pet-drag-start'),
   petDragMove: () => ipcRenderer.send('neko:pet-drag-move'),
@@ -44,6 +50,7 @@ contextBridge.exposeInMainWorld('nekoDesktop', {
 
   // Event subscriptions
   onState: (fn) => onChannel('neko:state', fn),
+  onUpdateState: (fn) => onChannel('neko:update-state', fn),
   onPrefs: (fn) => onChannel('neko:prefs', fn),
   onAssets: (fn) => onChannel('neko:assets', fn),
   onOrientation: (fn) => onChannel('neko:orientation', fn),

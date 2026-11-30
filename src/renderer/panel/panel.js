@@ -5,6 +5,7 @@
   const bodyEl = document.getElementById('panel-body');
   const tabEls = Array.from(document.querySelectorAll('.cs-tab'));
   const tabConvBadge = document.getElementById('tab-conv-badge');
+  const tabSettingsBadge = document.getElementById('tab-settings-badge');
   const footerStatusBtn = document.getElementById('footer-status');
   const footerDot = document.getElementById('footer-dot');
   const footerText = document.getElementById('footer-text');
@@ -15,6 +16,7 @@
   let curPrefs = {};
   let curAssets = {};
   let curState = null;
+  let curUpdateState = null;
   let isManualRefreshing = false;
 
   const BUILTIN_SKIN_LIST = [
@@ -57,6 +59,10 @@
       tabConvBadge.textContent = '';
     }
 
+    const updateStage = curUpdateState?.stage;
+    const hasUpdate = updateStage === 'available' || updateStage === 'downloaded';
+    tabSettingsBadge.classList.toggle('is-update', hasUpdate);
+    tabSettingsBadge.textContent = updateStage === 'downloaded' ? '!' : hasUpdate ? 'NEW' : '';
     const isOffline = snap.connectionState === 'offline';
     footerDot.className = `cs-footer-dot ${isOffline ? 'is-offline' : ''}`;
     const ago = snap.ts ? fmtRelativeAgo(snap.ts) : '刚刚';
@@ -363,6 +369,77 @@
     setBodyHtml('conversations', html);
   }
 
+  function isPriorityUpdate(u) {
+    return ['available', 'downloading', 'downloaded'].includes(u?.stage);
+  }
+
+  function renderUpdateCardInner(u = {}) {
+    const { stage = 'idle', mode, currentVersion, latestVersion, canAutoInstall, releaseNotes } = u;
+    const modeLabel = { nsis: '安装版', portable: '便携版', dev: '开发态' }[mode] || '开发态';
+    const percent = Math.max(0, Math.min(100, Number(u.percent) || 0));
+    const speed = Number(u.bytesPerSecond) || 0;
+    const speedLabel = speed >= 1024 * 1024 ? `${(speed / (1024 * 1024)).toFixed(1)} MB/s`
+      : speed >= 1024 ? `${(speed / 1024).toFixed(1)} KB/s` : `${Math.round(speed)} B/s`;
+    const versionText = esc(latestVersion);
+    const releaseChip = '<button type="button" class="cs-chip" data-act="open-release">Release ↗</button>';
+    let status = u.message || '可手动检查 GitHub 上的新版本';
+    let actions = `<button type="button" class="cs-chip" data-act="check-update">检查更新</button>${releaseChip}`;
+
+    if (stage === 'checking') {
+      actions = `<button type="button" class="cs-chip" disabled>检查中…</button>${releaseChip}`;
+    } else if (stage === 'available') {
+      actions = canAutoInstall
+        ? `<button type="button" class="cs-chip is-active" data-act="download-update">⬇ 下载 v${versionText}</button>${releaseChip}`
+        : `<button type="button" class="cs-chip is-active" data-act="open-release">前往下载 v${versionText} ↗</button>`;
+    } else if (stage === 'downloading') {
+      status = `正在下载安装包${speed > 0 ? ' · ' + speedLabel : '…'}`;
+      actions = `<button type="button" class="cs-chip" disabled>下载中 ${Math.round(percent)}%…</button>${releaseChip}`;
+    } else if (stage === 'downloaded') {
+      actions = '<button type="button" class="cs-chip is-success" data-act="install-update">↻ 立即安装并重启</button>';
+    }
+
+    return `
+      <div class="cs-card-head">
+        <span class="cs-card-title">版本与更新</span>
+        <span class="cs-update-ver-tag gn-mono">${currentVersion ? 'v' + esc(currentVersion) : '—'} · ${modeLabel}</span>
+      </div>
+      <div class="cs-update-status${stage === 'error' ? ' is-error' : stage === 'downloaded' ? ' is-ready' : ''}">${esc(status)}</div>
+      ${stage === 'downloading' ? `<div class="cs-update-progress" role="progressbar" aria-label="安装包下载进度" aria-valuenow="${Math.round(percent)}"><span style="width:${percent}%"></span></div>` : ''}
+      ${releaseNotes && isPriorityUpdate(u) ? `<div class="cs-update-notes" tabindex="0" role="region" aria-label="更新说明">${esc(releaseNotes)}</div>` : ''}
+      <div class="cs-chip-row">${actions}</div>`;
+  }
+
+  function applyUpdateState(next) {
+    if (!next || Object.keys(next).every((key) => curUpdateState?.[key] === next[key])) return;
+    const moveCard = isPriorityUpdate(curUpdateState) !== isPriorityUpdate(next);
+    curUpdateState = next;
+    updateHeaderAndFooter();
+    if (activeTab !== 'settings') return;
+    const card = document.getElementById('update-card');
+    if (!card) return;
+    if (!moveCard) {
+      const top = bodyEl.scrollTop;
+      const notesTop = card.querySelector('.cs-update-notes')?.scrollTop;
+      card.innerHTML = renderUpdateCardInner(next);
+      bodyEl.scrollTop = top;
+      const notes = card.querySelector('.cs-update-notes');
+      if (notes && notesTop) notes.scrollTop = notesTop;
+      return;
+    }
+
+    const input = document.getElementById('gn-dialogue-input');
+    const focused = input === document.activeElement;
+    const inputTop = focused ? input.getBoundingClientRect().top : 0;
+    renderSettingsTab();
+    const newInput = document.getElementById('gn-dialogue-input');
+    if (input) newInput.value = input.value;
+    if (focused) {
+      bodyEl.scrollTop += newInput.getBoundingClientRect().top - inputTop;
+      newInput.focus({ preventScroll: true });
+      newInput.setSelectionRange(input.selectionStart, input.selectionEnd);
+    }
+  }
+
   function renderSettingsTab() {
     const curSize = curPrefs.size || 112;
     const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(curPrefs.bubbleScale) || 1));
@@ -383,6 +460,9 @@
     const curBubbleStyle = curPrefs.bubbleStyle === 'text' ? 'text' : 'bars';
     const curAutoHideSec = Number.isFinite(Number(curPrefs.bubbleAutoHideSec)) ? Number(curPrefs.bubbleAutoHideSec) : 8;
 
+    const priorityUpdate = isPriorityUpdate(curUpdateState);
+    const updateCard = `<div class="cs-card cs-update-card${priorityUpdate ? ' is-highlight' : ''}" id="update-card">${renderUpdateCardInner(curUpdateState || undefined)}</div>`;
+
     const toggleLine = (label, act, on) => `
       <div class="cs-set-line">
         <span>${label}</span>
@@ -394,6 +474,7 @@
         <div class="cs-page-title">设置</div>
         <span style="font-size:11px;color:#64748b;">已戳 ${curPrefs.patCount || 0} 次</span>
       </div>
+      ${priorityUpdate ? updateCard : ''}
 
       <div class="cs-card">
         <div class="cs-card-head"><span class="cs-card-title">外观与立绘</span></div>
@@ -517,6 +598,7 @@
           ${toggleLine('开机自动启动', 'toggle-autolaunch', Boolean(curPrefs.autoLaunch))}
         </div>
       </div>
+      ${priorityUpdate ? '' : updateCard}
     `;
 
     setBodyHtml('settings', html, true);
@@ -589,10 +671,7 @@
     const started = Date.now();
     try {
       const nextState = await api.refreshNow();
-      if (nextState) {
-        curState = nextState;
-        render();
-      }
+      if (nextState) applyPanelState(nextState);
     } catch {}
     const remain = Math.max(0, 380 - (Date.now() - started));
     setTimeout(() => {
@@ -720,6 +799,10 @@
         void api.openObserver(focusedId);
       } else if (act === 'focus-agy') void api.focusAntigravity();
       else if (act === 'unpin') void api.pinConversation('');
+      else if (act === 'check-update') void api.checkUpdate();
+      else if (act === 'download-update') void api.downloadUpdate();
+      else if (act === 'install-update') void api.installUpdate();
+      else if (act === 'open-release') void api.openReleasePage();
       else if (act === 'add-dialogue') addDialogue();
       else if (act === 'reset-frames') void api.resetFrames('').then((r) => { if (r && r.prefs) { curPrefs = r.prefs; renderSettingsTab(); } });
       else if (act === 'toggle-sound') void savePatch({ soundEnabled: !curPrefs.soundEnabled }, true);
@@ -867,24 +950,30 @@
     curAssets = a || curAssets;
   });
 
-  api.onState((st) => {
+  function applyPanelState(st) {
     const prevMode = curState && curState.panelMode;
     curState = st;
     if (st && st.panelMode && st.panelMode !== prevMode) {
       activeTab = normalizeTab(st.panelMode);
     }
     if (st && (activeTab !== 'settings' || prevMode !== st.panelMode)) {
+      curUpdateState = st.updateState || curUpdateState;
       render();
     } else {
+      applyUpdateState(st?.updateState);
       updateHeaderAndFooter();
     }
-  });
+  }
+
+  api.onState(applyPanelState);
+  api.onUpdateState(applyUpdateState);
 
   api.getBoot().then((boot) => {
     if (!boot || !boot.ok) return;
     curPrefs = boot.prefs || {};
     curAssets = boot.assets || {};
-    curState = boot.state || null;
+    curState = curState || boot.state || null;
+    curUpdateState = curUpdateState || curState?.updateState || null;
     if (curState && curState.panelMode) {
       activeTab = normalizeTab(curState.panelMode);
     }

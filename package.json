@@ -1,7 +1,7 @@
 {
   "name": "antigravity-observer-electron",
   "productName": "Antigravity Neko",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "author": "Mugimomo",
   "description": "独立桌面版 Google Antigravity 猫娘额度与跨对话状态监测挂件（无需修改 app.asar）",
   "main": "src/main/index.js",
@@ -16,7 +16,7 @@
   },
   "scripts": {
     "start": "node scripts/launch.js",
-    "test": "node --test test/session-state-machine.test.js test/telemetry-offline.test.js",
+    "test": "node --test test/session-state-machine.test.js test/telemetry-offline.test.js test/updater.test.js",
     "check": "node scripts/syntax-check.js",
     "build:portable": "node scripts/build.js --target=portable",
     "build:nsis": "node scripts/build.js --target=nsis",
@@ -49,12 +49,17 @@
       "!*.bat",
       "!README.md"
     ],
+    "publish": {
+      "provider": "github",
+      "owner": "Mugimomo",
+      "repo": "antigravity-observer-electron"
+    },
     "win": {
       "icon": "build/icon.ico",
       "artifactName": "${productName}-${version}-${arch}-${ext}.${ext}"
     },
     "portable": {
-      "artifactName": "Antigravity-Neko-${version}-绿色单文件版.exe"
+      "artifactName": "Antigravity-Neko-${version}-portable.exe"
     },
     "nsis": {
       "oneClick": false,
@@ -63,7 +68,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Antigravity 猫娘挂件",
-      "artifactName": "Antigravity-Neko-${version}-安装版.exe"
+      "artifactName": "Antigravity-Neko-${version}-setup.exe",
+      "runAfterFinish": true
     }
   },
   "keywords": [
@@ -73,5 +79,8 @@
     "quota-monitor",
     "gemini"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
 }

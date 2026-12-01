@@ -7,7 +7,7 @@ const { Readable } = require('node:stream');
 const { setTimeout: delay } = require('node:timers/promises');
 const { test } = require('node:test');
 const {
-  AppUpdater, compareSemver, normalizeVersion, extractReleaseNotes, resolveUpdateMode, formatUpdaterError
+  AppUpdater, DEFAULT_CHECK_INTERVAL_MS, compareSemver, normalizeVersion, extractReleaseNotes, resolveUpdateMode, formatUpdaterError
 } = require('../src/main/updater');
 
 const RELEASES = 'https://github.com/Mugimomo/antigravity-observer-electron/releases';
@@ -106,6 +106,7 @@ test('startup checks wait for the initial timer and the repeat timer is unrefed'
       throw Object.assign(new Error('Not Found'), { statusCode: 404 });
     }
   });
+  assert.equal(DEFAULT_CHECK_INTERVAL_MS, 30 * 60 * 1000);
   updater.startAutoCheck({ initialDelayMs: 5, intervalMs: 60_000 });
   try {
     assert.equal(updater.intervalTimer, null);

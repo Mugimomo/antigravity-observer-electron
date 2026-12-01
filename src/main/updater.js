@@ -2,6 +2,9 @@
 
 const https = require('node:https');
 
+const DEFAULT_INITIAL_CHECK_DELAY_MS = 5000;
+const DEFAULT_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+
 function normalizeVersion(raw) {
   return String(raw ?? '').trim().replace(/^v/i, '').trim();
 }
@@ -399,7 +402,10 @@ class AppUpdater {
     }
   }
 
-  startAutoCheck({ initialDelayMs = 5000, intervalMs = 2 * 60 * 60 * 1000 } = {}) {
+  startAutoCheck({
+    initialDelayMs = DEFAULT_INITIAL_CHECK_DELAY_MS,
+    intervalMs = DEFAULT_CHECK_INTERVAL_MS
+  } = {}) {
     if (!this.isPackaged || this.hasActiveDownload() || this.state.stage === 'available') return;
     this.stop();
     const check = () => { void this.checkForUpdates({ silent: true }); };
@@ -420,4 +426,13 @@ class AppUpdater {
   }
 }
 
-module.exports = { AppUpdater, compareSemver, normalizeVersion, extractReleaseNotes, resolveUpdateMode, formatUpdaterError };
+module.exports = {
+  AppUpdater,
+  DEFAULT_INITIAL_CHECK_DELAY_MS,
+  DEFAULT_CHECK_INTERVAL_MS,
+  compareSemver,
+  normalizeVersion,
+  extractReleaseNotes,
+  resolveUpdateMode,
+  formatUpdaterError
+};

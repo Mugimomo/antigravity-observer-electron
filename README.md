@@ -1,6 +1,6 @@
 # Antigravity Observer Electron · 独立桌面猫娘额度与跨对话观察挂件
 
-[![version](https://img.shields.io/badge/version-v0.3.1-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
+[![version](https://img.shields.io/badge/version-v0.3.2-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Antigravity](https://img.shields.io/badge/Antigravity-2.36.0-8b5cf6.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Platform](https://img.shields.io/badge/Platform-Windows-10b981.svg)](#快速开始)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)

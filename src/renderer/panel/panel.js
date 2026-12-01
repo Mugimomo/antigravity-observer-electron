@@ -35,6 +35,8 @@
   let usageRange = '7d'; // '1d' | '7d' | '30d'
   let selectedConvId = '';
   let lastRenderedBars = [];
+  // Locked placement of #update-card during the current Settings visit (null = recompute on next entry/refresh)
+  let settingsUpdateCardPinnedTop = null;
 
   function normalizeTab(mode) {
     if (mode === 'conversations') return 'conversations';
@@ -422,36 +424,35 @@
         Object.keys(next).every((key) => curUpdateState?.[key] === next[key])
       )
     ) return;
-    const moveCard = isPriorityUpdate(curUpdateState) !== isPriorityUpdate(next);
     curUpdateState = next;
     updateHeaderAndFooter();
     if (activeTab !== 'settings') return;
     const card = document.getElementById('update-card');
     if (!card) return;
-    if (!moveCard) {
-      const top = bodyEl.scrollTop;
-      const notesTop = card.querySelector('.cs-update-notes')?.scrollTop;
-      card.innerHTML = renderUpdateCardInner(next);
-      bodyEl.scrollTop = top;
-      const notes = card.querySelector('.cs-update-notes');
-      if (notes && notesTop) notes.scrollTop = notesTop;
-      return;
-    }
 
-    const input = document.getElementById('gn-dialogue-input');
-    const focused = input === document.activeElement;
-    const inputTop = focused ? input.getBoundingClientRect().top : 0;
-    renderSettingsTab();
-    const newInput = document.getElementById('gn-dialogue-input');
-    if (input) newInput.value = input.value;
-    if (focused) {
-      bodyEl.scrollTop += newInput.getBoundingClientRect().top - inputTop;
-      newInput.focus({ preventScroll: true });
-      newInput.setSelectionRange(input.selectionStart, input.selectionEnd);
+    const top = bodyEl.scrollTop;
+    const notesTop = card.querySelector('.cs-update-notes')?.scrollTop;
+    const bodyRectBefore = bodyEl.getBoundingClientRect();
+    const cardRectBefore = card.getBoundingClientRect();
+    const wasVisible = cardRectBefore.bottom > bodyRectBefore.top + 8 && cardRectBefore.top < bodyRectBefore.bottom - 8;
+
+    card.classList.toggle('is-highlight', isPriorityUpdate(next));
+    card.innerHTML = renderUpdateCardInner(next);
+    bodyEl.scrollTop = top;
+    const notes = card.querySelector('.cs-update-notes');
+    if (notes && notesTop) notes.scrollTop = notesTop;
+
+    // If the user is currently looking at the card and new content (notes/download button) overflows, nudge smoothly into view
+    if (wasVisible) {
+      const bodyRectAfter = bodyEl.getBoundingClientRect();
+      const cardRectAfter = card.getBoundingClientRect();
+      if (cardRectAfter.bottom > bodyRectAfter.bottom - 4 || cardRectAfter.top < bodyRectAfter.top + 4) {
+        card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
     }
   }
 
-  function renderSettingsTab() {
+  function renderSettingsTab({ resetScroll = false } = {}) {
     const curSize = curPrefs.size || 112;
     const curBubbleScale = Math.max(0.65, Math.min(1.6, Number(curPrefs.bubbleScale) || 1));
     const curBubblePct = Math.round(curBubbleScale * 100);
@@ -472,6 +473,10 @@
     const curAutoHideSec = Number.isFinite(Number(curPrefs.bubbleAutoHideSec)) ? Number(curPrefs.bubbleAutoHideSec) : 8;
 
     const priorityUpdate = isPriorityUpdate(curUpdateState);
+    if (settingsUpdateCardPinnedTop === null) {
+      settingsUpdateCardPinnedTop = priorityUpdate;
+    }
+    const pinUpdateTop = settingsUpdateCardPinnedTop;
     const updateCard = `<div class="cs-card cs-update-card${priorityUpdate ? ' is-highlight' : ''}" id="update-card">${renderUpdateCardInner(curUpdateState || undefined)}</div>`;
 
     const toggleLine = (label, act, on) => `
@@ -485,7 +490,7 @@
         <div class="cs-page-title">设置</div>
         <span style="font-size:11px;color:#64748b;">已戳 ${curPrefs.patCount || 0} 次</span>
       </div>
-      ${priorityUpdate ? updateCard : ''}
+      ${pinUpdateTop ? updateCard : ''}
 
       <div class="cs-card">
         <div class="cs-card-head"><span class="cs-card-title">外观与立绘</span></div>
@@ -610,10 +615,13 @@
           ${toggleLine('开机自动启动', 'toggle-autolaunch', Boolean(curPrefs.autoLaunch))}
         </div>
       </div>
-      ${priorityUpdate ? '' : updateCard}
+      ${pinUpdateTop ? '' : updateCard}
     `;
 
     setBodyHtml('settings', html, true);
+    if (resetScroll) {
+      bodyEl.scrollTop = 0;
+    }
   }
 
   function setBodyHtml(tabName, html, forceReplace = false) {
@@ -634,11 +642,11 @@
     if (newList && sameTab) newList.scrollTop = prevListTop;
   }
 
-  function render() {
+  function render(options = {}) {
     if (!curState) return;
     updateHeaderAndFooter();
     if (activeTab === 'conversations') renderConversationsTab();
-    else if (activeTab === 'settings') renderSettingsTab();
+    else if (activeTab === 'settings') renderSettingsTab(options);
     else renderQuotaTab();
   }
 
@@ -666,8 +674,9 @@
     btn.addEventListener('click', () => {
       const next = normalizeTab(btn.getAttribute('data-tab'));
       if (next === activeTab) return;
+      settingsUpdateCardPinnedTop = null;
       activeTab = next;
-      render();
+      render({ resetScroll: next === 'settings' });
       void api.setPanelMode(next);
     });
   }
@@ -683,7 +692,18 @@
     const started = Date.now();
     try {
       const nextState = await api.refreshNow();
-      if (nextState) applyPanelState(nextState);
+      if (nextState) {
+        if (activeTab === 'settings') {
+          const wantTop = isPriorityUpdate(nextState.updateState || curUpdateState);
+          const movedToTop = wantTop && settingsUpdateCardPinnedTop === false;
+          settingsUpdateCardPinnedTop = wantTop;
+          curState = nextState;
+          curUpdateState = nextState.updateState || curUpdateState;
+          render({ resetScroll: movedToTop });
+        } else {
+          applyPanelState(nextState);
+        }
+      }
     } catch {}
     const remain = Math.max(0, 380 - (Date.now() - started));
     setTimeout(() => {
@@ -803,6 +823,7 @@
     if (actEl) {
       const act = actEl.getAttribute('data-act');
       if (act === 'go-conversations') {
+        settingsUpdateCardPinnedTop = null;
         activeTab = 'conversations';
         render();
         void api.setPanelMode('conversations');
@@ -971,13 +992,27 @@
 
   function applyPanelState(st) {
     const prevMode = curState && curState.panelMode;
+    const prevTab = activeTab;
     curState = st;
+    if (st && !st.panelMode) {
+      // Panel closed/hidden: reset update-card placement lock so next entry into Settings re-evaluates top pinning
+      settingsUpdateCardPinnedTop = null;
+      curUpdateState = st.updateState || curUpdateState;
+      updateHeaderAndFooter();
+      return;
+    }
     if (st && st.panelMode && st.panelMode !== prevMode) {
       activeTab = normalizeTab(st.panelMode);
     }
-    if (st && (activeTab !== 'settings' || prevMode !== st.panelMode)) {
+    const enteringSettings = activeTab === 'settings' && (prevTab !== 'settings' || prevMode !== 'settings');
+    if (enteringSettings) {
+      settingsUpdateCardPinnedTop = null;
+    } else if (activeTab !== 'settings') {
+      settingsUpdateCardPinnedTop = null;
+    }
+    if (st && (activeTab !== 'settings' || enteringSettings)) {
       curUpdateState = st.updateState || curUpdateState;
-      render();
+      render({ resetScroll: enteringSettings });
     } else {
       applyUpdateState(st?.updateState);
       updateHeaderAndFooter();

@@ -36,6 +36,7 @@ class WindowManager {
     this.currentBubbleScale = 1;
     this.hasUpdateCue = false;
     this.appliedUpdateCue = false;
+    this.bubblePassthrough = null;
     this.isFullscreenHidden = false;
   }
 
@@ -431,7 +432,10 @@ class WindowManager {
 
     const x = Math.round(clamp(rawX, wa.x + 4, wa.x + wa.width - dims.width - 4));
     const y = Math.round(clamp(rawY, wa.y + 4, wa.y + wa.height - dims.height - 4));
-    this.bubbleWindow.setBounds({ x, y, width: dims.width, height: dims.height });
+    const cur = this.bubbleWindow.getBounds();
+    if (cur.x !== x || cur.y !== y || cur.width !== dims.width || cur.height !== dims.height) {
+      this.bubbleWindow.setBounds({ x, y, width: dims.width, height: dims.height });
+    }
   }
 
   setBubbleVisible(visible, { passthrough = false } = {}) {
@@ -440,12 +444,19 @@ class WindowManager {
       if (this.bubbleWindow.isVisible()) this.bubbleWindow.hide();
       return;
     }
-    this.repositionBubbleWindow();
-    this.bubbleWindow.setIgnoreMouseEvents(Boolean(passthrough));
-    if (!this.bubbleWindow.isVisible()) {
-      this.bubbleWindow.showInactive();
+    const wasVisible = this.bubbleWindow.isVisible();
+    const nextPassthrough = Boolean(passthrough);
+    if (!wasVisible) {
+      this.repositionBubbleWindow();
     }
-    this.bubbleWindow.setAlwaysOnTop(true, TOPMOST_LEVEL);
+    if (this.bubblePassthrough !== nextPassthrough) {
+      this.bubblePassthrough = nextPassthrough;
+      this.bubbleWindow.setIgnoreMouseEvents(nextPassthrough);
+    }
+    if (!wasVisible) {
+      this.bubbleWindow.showInactive();
+      this.bubbleWindow.setAlwaysOnTop(true, TOPMOST_LEVEL);
+    }
   }
 
   positionPanelWindow(preferredHeight = 596) {
@@ -503,8 +514,10 @@ class WindowManager {
   setPetVisible(visible) {
     if (!this.petWindow || this.petWindow.isDestroyed()) return;
     if (visible) {
-      if (!this.petWindow.isVisible()) this.petWindow.showInactive();
-      this.petWindow.setAlwaysOnTop(true, TOPMOST_LEVEL);
+      if (!this.petWindow.isVisible()) {
+        this.petWindow.showInactive();
+        this.petWindow.setAlwaysOnTop(true, TOPMOST_LEVEL);
+      }
     } else {
       if (this.petWindow.isVisible()) this.petWindow.hide();
       this.setBubbleVisible(false);

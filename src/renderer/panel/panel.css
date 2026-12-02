@@ -117,6 +117,28 @@ body {
   box-shadow: 0 0 8px rgba(16, 185, 129, 0.28);
 }
 
+.cs-tab-badge.is-reset {
+  display: inline-flex;
+  padding: 0 5px;
+  font-size: 8.5px;
+  letter-spacing: 0.01em;
+  background: rgba(56, 189, 248, 0.2);
+  color: #bae6fd;
+  border: 1px solid rgba(125, 211, 252, 0.45);
+  box-shadow: 0 0 8px rgba(99, 102, 241, 0.3);
+}
+
+.cs-tab-badge.is-reset-scheduled {
+  display: inline-flex;
+  padding: 0 5px;
+  font-size: 8.5px;
+  letter-spacing: 0.01em;
+  background: rgba(168, 85, 247, 0.24);
+  color: #e9d5ff;
+  border: 1px solid rgba(192, 132, 252, 0.48);
+  box-shadow: 0 0 8px rgba(168, 85, 247, 0.3);
+}
+
 /* Scrollable Tab Content */
 .cs-body {
   flex: 1 1 auto;
@@ -132,34 +154,39 @@ body {
 .cs-body::-webkit-scrollbar,
 .cs-conv-list::-webkit-scrollbar,
 .cs-dialogue-list::-webkit-scrollbar,
-.cs-update-notes::-webkit-scrollbar {
+.cs-update-notes::-webkit-scrollbar,
+.cs-reset-body::-webkit-scrollbar {
   width: 4px;
 }
 
 .cs-body::-webkit-scrollbar-track,
 .cs-conv-list::-webkit-scrollbar-track,
 .cs-dialogue-list::-webkit-scrollbar-track,
-.cs-update-notes::-webkit-scrollbar-track {
+.cs-update-notes::-webkit-scrollbar-track,
+.cs-reset-body::-webkit-scrollbar-track {
   background: transparent;
 }
 
 .cs-body::-webkit-scrollbar-thumb,
 .cs-conv-list::-webkit-scrollbar-thumb,
 .cs-dialogue-list::-webkit-scrollbar-thumb,
-.cs-update-notes::-webkit-scrollbar-thumb {
+.cs-update-notes::-webkit-scrollbar-thumb,
+.cs-reset-body::-webkit-scrollbar-thumb {
   background: rgba(148, 163, 184, 0.26);
   border-radius: 999px;
 }
 
 .cs-body::-webkit-scrollbar-thumb:hover,
 .cs-conv-list::-webkit-scrollbar-thumb:hover,
-.cs-update-notes::-webkit-scrollbar-thumb:hover {
+.cs-update-notes::-webkit-scrollbar-thumb:hover,
+.cs-reset-body::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.45);
 }
 
 .cs-body::-webkit-scrollbar-button,
 .cs-conv-list::-webkit-scrollbar-button,
-.cs-update-notes::-webkit-scrollbar-button {
+.cs-update-notes::-webkit-scrollbar-button,
+.cs-reset-body::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
@@ -772,6 +799,149 @@ body {
 .cs-update-card .cs-chip:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* Global Quota Reset Intelligence Card / Bar (agyreset.com) */
+.cs-reset-card {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.cs-reset-card.is-completed {
+  border-color: rgba(56, 189, 248, 0.36);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(99, 102, 241, 0.07) 100%);
+}
+
+.cs-reset-card.is-scheduled {
+  border-color: rgba(192, 132, 252, 0.4);
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.1) 0%, rgba(99, 102, 241, 0.07) 100%);
+}
+
+.cs-reset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cs-reset-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #e2e8f0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-reset-card.is-completed .cs-reset-title {
+  color: #bae6fd;
+}
+
+.cs-reset-card.is-scheduled .cs-reset-title {
+  color: #e9d5ff;
+}
+
+.cs-reset-meta {
+  font-size: 10px;
+  color: #94a3b8;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.cs-reset-body {
+  max-height: 68px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(9, 11, 17, 0.5);
+  color: #cbd5e1;
+  font-size: 10.8px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.cs-reset-bar {
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.032);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.cs-reset-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cs-reset-bar-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11px;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cs-reset-bar-left strong {
+  color: #cbd5e1;
+  font-weight: 600;
+}
+
+.cs-reset-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cs-reset-mini-btn {
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(9, 11, 17, 0.45);
+  color: #94a3b8;
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.cs-reset-mini-btn:hover {
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.cs-chip.is-reset-cta {
+  background: rgba(56, 189, 248, 0.2);
+  border-color: rgba(125, 211, 252, 0.42);
+  color: #bae6fd;
+}
+
+.cs-chip.is-reset-cta:hover {
+  background: rgba(56, 189, 248, 0.32);
+  border-color: #7dd3fc;
 }
 
 .cs-update-card :focus-visible {

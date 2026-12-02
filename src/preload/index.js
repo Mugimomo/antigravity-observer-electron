@@ -16,14 +16,17 @@ contextBridge.exposeInMainWorld('nekoDesktop', {
   previewSize: (size) => ipcRenderer.send('neko:preview-size', size),
   previewOpacity: (opacity) => ipcRenderer.send('neko:preview-opacity', opacity),
 
-  // App updates
+  // App updates & global quota reset monitor
   checkUpdate: () => ipcRenderer.invoke('neko:check-update'),
   downloadUpdate: () => ipcRenderer.invoke('neko:download-update'),
   installUpdate: () => ipcRenderer.invoke('neko:install-update'),
   openReleasePage: () => ipcRenderer.invoke('neko:open-release-page'),
   updateCueClick: () => ipcRenderer.invoke('neko:update-cue-click'),
   updateCueDismiss: () => ipcRenderer.invoke('neko:update-cue-dismiss'),
-  previewUpdateCue: () => ipcRenderer.invoke('neko:preview-update-cue'),
+  previewUpdateCue: (action) => ipcRenderer.invoke('neko:preview-update-cue', action || ''),
+  refreshGlobalReset: () => ipcRenderer.invoke('neko:refresh-global-reset'),
+  dismissResetAlert: () => ipcRenderer.invoke('neko:dismiss-reset-alert'),
+  openResetUrl: (url) => ipcRenderer.invoke('neko:open-reset-url', url || ''),
 
   // Pet drag & clicks
   petDragStart: () => ipcRenderer.send('neko:pet-drag-start'),

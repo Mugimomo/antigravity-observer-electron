@@ -184,6 +184,26 @@
       `;
     }
 
+    if (stage === 5 && state.bubbleResetAlert) {
+      const ra = state.bubbleResetAlert;
+      const isSched = ra.kind === 'reset_scheduled';
+      const head = isSched ? '📢 官方预告全局重置' : '✨ 官方已确认全局重置';
+      const headCol = isSched ? '#7e22ce' : '#0284c7';
+      const rec = ra.record || {};
+      const snippet = String(rec.displayText || rec.translatedText || rec.text || ra.summary || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 46);
+      const subText = isSched
+        ? (ra.timeLabel ? `预计 ${ra.timeLabel} · 快用完快过期额度` : '快把快过期的额度用掉喵！')
+        : '已自动刷新本地额度，点我核对 ↗';
+      return `
+        <div class="gn-th-label" style="color:${headCol};">${esc(head)}</div>
+        <div class="gn-th-line" style="font-size:calc(11.5px * var(--gn-bubble-scale, 1));margin:2px 0;">${esc(snippet || subText)}</div>
+        <div class="gn-th-hint">${esc(subText)}</div>
+      `;
+    }
+
     const text = state.currentDialogue || '好猫猫... ♥';
     return `<div class="gn-th-line">${esc(text)}</div>`;
   }
@@ -193,7 +213,11 @@
     if (!state) return;
     if (state.orientation) applyOrientation(state.orientation);
     const stage = state.bubbleStage || 0;
+    const isReset = stage === 5 && Boolean(state.bubbleResetAlert);
+    const isSched = isReset && state.bubbleResetAlert.kind === 'reset_scheduled';
     root.classList.toggle('is-review-alert', stage === 4);
+    root.classList.toggle('is-reset-alert', isReset && !isSched);
+    root.classList.toggle('is-reset-scheduled', isSched);
     if (stage === 0) {
       lastStage = 0;
       return;

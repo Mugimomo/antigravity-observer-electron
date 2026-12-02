@@ -1,6 +1,6 @@
 # Antigravity Observer Electron · 独立桌面猫娘额度与跨对话观察挂件
 
-[![version](https://img.shields.io/badge/version-v0.3.2-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
+[![version](https://img.shields.io/badge/version-v0.3.3-6366f1.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Antigravity](https://img.shields.io/badge/Antigravity-2.36.0-8b5cf6.svg)](https://github.com/Mugimomo/antigravity-observer-electron)
 [![Platform](https://img.shields.io/badge/Platform-Windows-10b981.svg)](#快速开始)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
@@ -21,7 +21,7 @@
    - 每个对话独立维护 `turnBaseline`，后台回合完成自动弹出 **10 秒消耗播报气泡**（额度变化 + 本轮新增 Token）。
 
 2. **三栏悬浮详情面板 & 桌面观察窗**
-   - **额度页**：Gemini / Claude 等模型组切换、5h / 1周双额度卡片与重置倒计时、**1天（3h 分桶）/ 7天 / 30天**交互柱状图（悬停查看新输入、缓存命中与输出明细）。
+   - **额度页**：Gemini / Claude 等模型组切换、5h / 1周双额度卡片与重置倒计时、接入 `agyreset.com` 的**官方全局重置 / 预告情报条**（联动猫娘耳畔单槽位 RPG 优先级队列与 10 秒播报气泡）、**1天（3h 分桶）/ 7天 / 30天**交互柱状图（悬停查看新输入、缓存命中与输出明细）。
    - **对话页**：跨对话实时列表，点击行查看上下文与 Token 拆解，独立 `📌` 按钮控制猫娘气泡固定追踪，支持一键置前 Antigravity 窗口。
    - **设置页**：内置 **7 套五帧猫娘皮肤**一键切换（经典紫瞳 / 粉金异瞳 / 星夜睡衣 / 星语女仆 / 星海泳装 / 极光幻彩 / 冬日星语）、挂件/气泡缩放、气泡样式（**进度条 / 文字描述**）、互动气泡自动收起时长（悬停暂停）、透明度、自定义 5 帧立绘、离线音效、自定义台词、提醒与全屏避让开关、开机自启。
    - **底栏控制**：显式 **`↻ 刷新`** 按钮强制重扫 hub 并同步最新数据，休眠唤醒 / 锁屏解锁也会自动重连刷新。

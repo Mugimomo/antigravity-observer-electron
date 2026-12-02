@@ -11,7 +11,9 @@ const {
   PET_PAD_BADGE_Y,
   computePetWindowDims,
   computePetBoundsForWorkArea,
-  computeUpdateCueState
+  computeUpdateCueState,
+  computeResetCueState,
+  computePetCueQueue
 } = require('../src/main/update-cue');
 const { PrefsStore } = require('../src/main/prefs-store');
 
@@ -74,6 +76,7 @@ test('computeUpdateCueState handles update stages, version dismissal, newer rele
   });
   assert.deepEqual(avail, {
     visible: true,
+    category: 'update',
     stage: 'available',
     version: '0.4.0',
     percent: 0,

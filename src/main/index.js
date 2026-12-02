@@ -12,10 +12,17 @@ const { WindowManager } = require('./window-manager');
 const { WindowsFullscreenMonitor } = require('./windows-fullscreen');
 const { focusAntigravityWindow } = require('./focus-antigravity');
 const { AppUpdater } = require('./updater');
-const { computeUpdateCueState } = require('./update-cue');
+const { computeUpdateCueState, computeResetCueState, computePetCueQueue } = require('./update-cue');
+const {
+  GlobalResetMonitor,
+  evaluateResetNotifications,
+  sanitizeExternalUrl,
+  DEFAULT_SITE_URL
+} = require('./reset-monitor');
 
 const REVIEW_BUBBLE_AUTO_HIDE_MS = 4000;
 const TURN_BUBBLE_AUTO_HIDE_MS = 10000;
+const RESET_BUBBLE_AUTO_HIDE_MS = 10000;
 
 const BUILTIN_DIALOGUES = [
   // 联动实时数据
@@ -88,13 +95,14 @@ let latestAppliedPollSeq = 0;
 const runtime = {
   isFullscreen: false,
   fullscreenReviewOverride: false,
-  bubbleStage: 0, // 0=closed, 1=quota+conv, 2=dialogue, 3=turn-end, 4=review-alert
+  bubbleStage: 0, // 0=closed, 1=quota+conv, 2=dialogue, 3=turn-end, 4=review-alert, 5=global-reset
   bubbleHovered: false,
   bubbleAutoHideMs: 0,
   currentDialogue: '',
   lastDialogueText: '',
   turnSummary: null,
   activeReviewAlert: null,
+  bubbleResetAlert: null,
   panelMode: '', // '' | 'card' | 'settings'
   pokeUntil: 0,
   celebrateUntil: 0,
@@ -107,14 +115,77 @@ const runtime = {
   snapshot: stateMachine.getSnapshot(),
   updateState: null,
   previewUpdateState: null,
+  resetState: null,
+  activeResetAlert: null,
+  previewResetAlert: null,
+  previewScenarioIdx: -1,
   dismissedDownloadingVersion: '',
   dismissedDownloadedVersion: '',
   alertedUpdateCueKeys: new Set()
 };
 
+function makePreviewResetAlert(kind = 'reset_completed') {
+  const nowIso = new Date().toISOString();
+  if (kind === 'reset_scheduled') {
+    const soonIso = new Date(Date.now() + 2.5 * 60 * 60 * 1000).toISOString();
+    return {
+      id: 'preview:scheduled',
+      kind: 'reset_scheduled',
+      resetType: 'global',
+      summary: '官方预告全局重置（Gemini）· 预计约 2小时30分后',
+      timeLabel: '约 2小时30分后',
+      detectedAtMs: Date.now(),
+      isPreview: true,
+      record: {
+        id: 'preview:scheduled',
+        kind: 'reset_scheduled',
+        resetType: 'global',
+        announcedAt: nowIso,
+        announcedMs: Date.now(),
+        effectiveAt: soonIso,
+        effectiveMs: Date.now() + 2.5 * 60 * 60 * 1000,
+        text: 'Preview: Planned global Gemini quota reset coming soon.',
+        translatedText: '预览效果：官方预告即将对全员 Gemini 额度执行全局重置，快把快过期的当前额度用掉喵！',
+        displayText: '预览效果：官方预告即将对全员 Gemini 额度执行全局重置，快把快过期的当前额度用掉喵！',
+        authorName: 'Varun Mohan',
+        authorHandle: '_mohansolo',
+        modelScope: 'gemini',
+        detailUrl: DEFAULT_SITE_URL,
+        sourceUrl: ''
+      }
+    };
+  }
+  return {
+    id: 'preview:completed',
+    kind: 'reset_completed',
+    resetType: 'global',
+    summary: '官方已确认全局重置（Gemini）',
+    timeLabel: '',
+    detectedAtMs: Date.now(),
+    isPreview: true,
+    record: {
+      id: 'preview:completed',
+      kind: 'reset_completed',
+      resetType: 'global',
+      announcedAt: nowIso,
+      announcedMs: Date.now(),
+      effectiveAt: null,
+      effectiveMs: null,
+      text: 'Preview: Resetting Gemini quota on AGY for all users 🚀',
+      translatedText: '预览效果：官方已确认对所有用户重置 Gemini 配额 🚀！点击「刷新本地额度」核对是否已回满 100%。',
+      displayText: '预览效果：官方已确认对所有用户重置 Gemini 配额 🚀！点击「刷新本地额度」核对是否已回满 100%。',
+      authorName: 'Varun Mohan',
+      authorHandle: '_mohansolo',
+      modelScope: 'gemini',
+      detailUrl: DEFAULT_SITE_URL,
+      sourceUrl: ''
+    }
+  };
+}
+
 function makePreviewUpdateState(stage) {
   const base = runtime.updateState || updater.getState();
-  const baseVer = base.currentVersion || app.getVersion() || '0.3.0';
+  const baseVer = base.currentVersion || app.getVersion() || '0.3.2';
   if (stage === 'available') {
     return {
       ...base,
@@ -138,7 +209,7 @@ function makePreviewUpdateState(stage) {
       transferred: 75 * 1024 * 1024,
       total: 118 * 1024 * 1024,
       bytesPerSecond: 4.8 * 1024 * 1024,
-      releaseNotes: '预览效果：下载中态将叹号切换为紧凑环形进度圈。',
+      releaseNotes: '预览效果：下载中态将叹号切换为紧凑环形进度圈（优先于全局重置保住下载进度）。',
       message: '正在下载安装包…（预览效果）',
       isPreview: true
     };
@@ -164,40 +235,57 @@ function getEffectiveUpdateState() {
   return runtime.previewUpdateState || runtime.updateState;
 }
 
+function getEffectiveResetAlert() {
+  if (runtime.previewResetAlert) return runtime.previewResetAlert;
+  if (prefs.globalResetMonitorEnabled === false) return null;
+  return runtime.activeResetAlert;
+}
+
 function getActiveUpdateCue() {
-  return computeUpdateCueState({
+  const updateCue = computeUpdateCueState({
     updateState: runtime.updateState,
     previewState: runtime.previewUpdateState,
     dismissedUpdateVersion: prefs.dismissedUpdateVersion,
     dismissedDownloadingVersion: runtime.dismissedDownloadingVersion,
     dismissedDownloadedVersion: runtime.dismissedDownloadedVersion
   });
+  const resetCue = computeResetCueState({
+    activeResetAlert: prefs.globalResetMonitorEnabled === false ? null : runtime.activeResetAlert,
+    previewResetAlert: runtime.previewResetAlert
+  });
+  return computePetCueQueue({ updateCue, resetCue });
 }
 
-function emitUpdateCueEffects(cue) {
+function emitUpdateCueEffects(cue, { silentSound = false } = {}) {
   if (!cue || !wm || IS_SMOKE_TEST) return;
 
   const isVisibleOnDesktop = prefs.enabled !== false && !(runtime.isFullscreen && prefs.fullscreenHide !== false);
   if (!isVisibleOnDesktop) return;
 
-  const shouldPop = cue.stage === 'available' || cue.stage === 'downloaded';
+  const shouldPop = cue.stage === 'available' || cue.stage === 'downloaded'
+    || cue.stage === 'reset_completed' || cue.stage === 'reset_scheduled';
   if (!shouldPop) return;
 
-  const alertKey = `${cue.stage}:${cue.version || 'next'}`;
-  if (cue.isPreview) {
-    wm.sendToPet('neko:pet-effect', { kind: 'update-pop', stage: cue.stage });
-    if (cue.stage === 'available' && prefs.soundEnabled !== false && prefs.updateCueSound !== false) {
+  const playSoundIfAllowed = () => {
+    if (silentSound || prefs.soundEnabled === false) return;
+    if (cue.category === 'reset') {
+      if (prefs.globalResetSound !== false) wm.sendToPet('neko:sound-cue', { kind: 'update-alert' });
+    } else if (cue.stage === 'available' && prefs.updateCueSound !== false) {
       wm.sendToPet('neko:sound-cue', { kind: 'update-alert' });
     }
+  };
+
+  if (cue.isPreview) {
+    wm.sendToPet('neko:pet-effect', { kind: 'update-pop', stage: cue.stage });
+    playSoundIfAllowed();
     return;
   }
 
+  const alertKey = `${cue.category || 'update'}:${cue.stage}:${cue.resetId || cue.version || 'next'}`;
   if (!runtime.alertedUpdateCueKeys.has(alertKey)) {
     runtime.alertedUpdateCueKeys.add(alertKey);
     wm.sendToPet('neko:pet-effect', { kind: 'update-pop', stage: cue.stage });
-    if (cue.stage === 'available' && prefs.soundEnabled !== false && prefs.updateCueSound !== false) {
-      wm.sendToPet('neko:sound-cue', { kind: 'update-alert' });
-    }
+    playSoundIfAllowed();
   }
 }
 
@@ -208,6 +296,99 @@ function syncUpdateCue() {
   }
   return cue;
 }
+
+function handleNewResetAlert(alert) {
+  const cue = syncUpdateCue();
+  const isVisibleOnDesktop = prefs.enabled !== false && !(runtime.isFullscreen && prefs.fullscreenHide !== false);
+  if (alert && alert.kind === 'reset_completed' && !alert.isPreview) {
+    void runPoll(true);
+    if (prefs.completionEasterEgg !== false) {
+      triggerCelebrate(2200);
+    }
+  }
+  if (alert && isVisibleOnDesktop && !IS_SMOKE_TEST && !runtime.panelMode && runtime.bubbleStage !== 4) {
+    runtime.bubbleResetAlert = alert;
+    showBubble(5, { autoHideMs: RESET_BUBBLE_AUTO_HIDE_MS });
+  } else {
+    broadcastState();
+  }
+  if (cue && cue.category === 'reset') {
+    emitUpdateCueEffects(cue);
+  }
+  refreshTrayMenu();
+}
+
+function consumeActiveResetAlert() {
+  if (runtime.previewResetAlert) {
+    runtime.previewResetAlert = null;
+    if (runtime.bubbleStage === 5) {
+      runtime.bubbleResetAlert = null;
+      showBubble(0);
+    }
+    const nextCue = syncUpdateCue();
+    broadcastState();
+    refreshTrayMenu();
+    return nextCue;
+  }
+  const alert = runtime.activeResetAlert;
+  if (!alert) return getActiveUpdateCue();
+  runtime.activeResetAlert = null;
+
+  const patch = {};
+  if (alert.kind === 'reset_scheduled') {
+    patch.lastSeenScheduledResetId = alert.id;
+  } else if (alert.resetType === 'banked') {
+    patch.lastSeenBankedResetId = alert.id;
+  } else {
+    patch.lastSeenGlobalResetId = alert.id;
+  }
+  prefs = prefsStore.save(patch);
+  if (wm) wm.broadcastAll('neko:prefs', prefs);
+  if (runtime.bubbleStage === 5) {
+    runtime.bubbleResetAlert = null;
+    showBubble(0);
+  }
+  const nextCue = syncUpdateCue();
+  broadcastState();
+  refreshTrayMenu();
+  return nextCue;
+}
+
+const resetMonitor = new GlobalResetMonitor({
+  fetchImpl: (url, opts) => net.fetch(url, opts),
+  onUpdate: (state) => {
+    runtime.resetState = state;
+    if (prefs.globalResetMonitorEnabled === false) {
+      if (wm) wm.broadcastAll('neko:state', buildStatePayload());
+      return;
+    }
+    const { prefsPatch, newAlert } = evaluateResetNotifications(state, {
+      baselineInit: prefs.globalResetBaselineInit,
+      lastSeenGlobalResetId: prefs.lastSeenGlobalResetId,
+      lastSeenScheduledResetId: prefs.lastSeenScheduledResetId,
+      lastSeenBankedResetId: prefs.lastSeenBankedResetId
+    });
+    if (prefsPatch) {
+      prefs = prefsStore.save(prefsPatch);
+      if (wm) wm.broadcastAll('neko:prefs', prefs);
+    }
+    if (newAlert && (!runtime.activeResetAlert || runtime.activeResetAlert.id !== newAlert.id)) {
+      runtime.activeResetAlert = newAlert;
+      handleNewResetAlert(newAlert);
+      return;
+    }
+    if (
+      runtime.activeResetAlert &&
+      runtime.activeResetAlert.kind === 'reset_scheduled' &&
+      (!state.nextScheduled || state.nextScheduled.id !== runtime.activeResetAlert.id)
+    ) {
+      runtime.activeResetAlert = null;
+    }
+    syncUpdateCue();
+    broadcastState();
+  }
+});
+runtime.resetState = resetMonitor.getState();
 
 const updater = new AppUpdater({
   app,
@@ -298,6 +479,9 @@ function buildStatePayload() {
     snapshot: runtime.snapshot,
     updateState: getEffectiveUpdateState(),
     updateCue: getActiveUpdateCue(),
+    resetState: runtime.resetState,
+    activeResetAlert: getEffectiveResetAlert(),
+    bubbleResetAlert: runtime.bubbleResetAlert,
     petMetrics: wm ? wm.getPetMetrics() : null,
     pose: computeDisplayPose(),
     bubbleStage: runtime.bubbleStage,
@@ -362,6 +546,7 @@ function armBubbleAutoHide(stage, ms) {
           runtime.activeReviewAlert = null;
           runtime.fullscreenReviewOverride = false;
         }
+        if (targetStage === 5) runtime.bubbleResetAlert = null;
         broadcastState();
       }
     }, ms);
@@ -377,6 +562,7 @@ function showBubble(stage, options = {}) {
     runtime.currentDialogue = '';
     runtime.turnSummary = null;
     runtime.activeReviewAlert = null;
+    runtime.bubbleResetAlert = null;
     runtime.fullscreenReviewOverride = false;
   } else {
     armBubbleAutoHide(stage, Number(options.autoHideMs) || 0);
@@ -685,20 +871,33 @@ function registerIpcHandlers() {
   ipcMain.handle('neko:open-release-page', () => updater.openReleasePage());
 
   ipcMain.handle('neko:update-cue-click', () => {
+    const cue = getActiveUpdateCue();
+    if (cue && cue.category === 'reset') {
+      const nextCue = consumeActiveResetAlert();
+      openPanelMode('quota', true);
+      if (nextCue) emitUpdateCueEffects(nextCue, { silentSound: true });
+      return { ok: true, category: 'reset', nextCue };
+    }
     openPanelMode('settings', false);
-    return { ok: true };
+    return { ok: true, category: 'update' };
   });
 
   ipcMain.handle('neko:update-cue-dismiss', () => {
-    if (runtime.previewUpdateState) {
-      runtime.previewUpdateState = null;
-      syncUpdateCue();
-      if (wm) wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
-      broadcastState();
-      return { ok: true, previewCleared: true };
-    }
     const cue = getActiveUpdateCue();
     if (!cue) return { ok: true };
+    if (cue.category === 'reset') {
+      const nextCue = consumeActiveResetAlert();
+      if (nextCue) emitUpdateCueEffects(nextCue, { silentSound: true });
+      return { ok: true, dismissedCategory: 'reset', nextCue };
+    }
+    if (runtime.previewUpdateState) {
+      runtime.previewUpdateState = null;
+      const nextCue = syncUpdateCue();
+      if (wm) wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
+      broadcastState();
+      if (nextCue) emitUpdateCueEffects(nextCue, { silentSound: true });
+      return { ok: true, previewCleared: true, nextCue };
+    }
     if (cue.stage === 'available' && cue.version) {
       prefs = prefsStore.save({ dismissedUpdateVersion: cue.version });
       if (wm) wm.broadcastAll('neko:prefs', prefs);
@@ -707,23 +906,77 @@ function registerIpcHandlers() {
     } else if (cue.stage === 'downloaded' && cue.version) {
       runtime.dismissedDownloadedVersion = cue.version;
     }
-    syncUpdateCue();
+    const nextCue = syncUpdateCue();
     broadcastState();
-    return { ok: true, dismissedVersion: cue.version };
+    if (nextCue) emitUpdateCueEffects(nextCue, { silentSound: true });
+    return { ok: true, dismissedVersion: cue.version, nextCue };
   });
 
-  ipcMain.handle('neko:preview-update-cue', () => {
+  ipcMain.handle('neko:preview-update-cue', (_event, action) => {
     if (app.isPackaged) return { ok: false };
-    const order = ['available', 'downloading', 'downloaded', null];
-    const curStage = runtime.previewUpdateState ? runtime.previewUpdateState.stage : null;
-    const idx = order.indexOf(curStage);
-    const nextStage = curStage ? order[(idx + 1) % order.length] : 'available';
-    runtime.previewUpdateState = nextStage ? makePreviewUpdateState(nextStage) : null;
+    if (action === 'clear') {
+      runtime.previewScenarioIdx = -1;
+      runtime.previewResetAlert = null;
+      runtime.previewUpdateState = null;
+      if (runtime.bubbleStage === 5) {
+        runtime.bubbleResetAlert = null;
+        runtime.bubbleStage = 0;
+      }
+      const cue = syncUpdateCue();
+      if (wm) wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
+      broadcastState();
+      return { ok: true, scenario: 'off', state: getEffectiveUpdateState(), updateCue: cue };
+    }
+    const scenarios = [
+      { name: 'dual-reset-update', reset: 'reset_completed', update: 'available' },
+      { name: 'scheduled', reset: 'reset_scheduled', update: null },
+      { name: 'dual-downloading-reset', reset: 'reset_completed', update: 'downloading' },
+      { name: 'downloaded', reset: null, update: 'downloaded' },
+      { name: 'available', reset: null, update: 'available' },
+      { name: 'off', reset: null, update: null }
+    ];
+    runtime.previewScenarioIdx = (runtime.previewScenarioIdx + 1) % scenarios.length;
+    const sc = scenarios[runtime.previewScenarioIdx];
+    runtime.previewResetAlert = sc.reset ? makePreviewResetAlert(sc.reset) : null;
+    runtime.previewUpdateState = sc.update ? makePreviewUpdateState(sc.update) : null;
+
+    if (runtime.previewResetAlert) {
+      runtime.bubbleResetAlert = runtime.previewResetAlert;
+    } else if (runtime.bubbleStage === 5) {
+      runtime.bubbleResetAlert = null;
+      runtime.bubbleStage = 0;
+    }
+
     const cue = syncUpdateCue();
     if (wm) wm.broadcastAll('neko:update-state', getEffectiveUpdateState());
-    broadcastState();
+    if (runtime.previewResetAlert && !runtime.panelMode && runtime.bubbleStage !== 4) {
+      showBubble(5, { autoHideMs: RESET_BUBBLE_AUTO_HIDE_MS });
+    } else {
+      broadcastState();
+    }
     if (cue) emitUpdateCueEffects(cue);
-    return { ok: true, state: getEffectiveUpdateState(), updateCue: cue };
+    return { ok: true, scenario: sc.name, state: getEffectiveUpdateState(), updateCue: cue };
+  });
+
+  ipcMain.handle('neko:refresh-global-reset', async () => {
+    const res = await resetMonitor.poll({ silent: false, force: true });
+    return { ok: res.ok, state: res.state, activeResetAlert: getEffectiveResetAlert() };
+  });
+
+  ipcMain.handle('neko:dismiss-reset-alert', () => {
+    const nextCue = consumeActiveResetAlert();
+    if (nextCue) emitUpdateCueEffects(nextCue, { silentSound: true });
+    return { ok: true, nextCue };
+  });
+
+  ipcMain.handle('neko:open-reset-url', async (_event, rawUrl) => {
+    const safe = sanitizeExternalUrl(rawUrl, ['agyreset.com', 'x.com', 'twitter.com']) || DEFAULT_SITE_URL;
+    try {
+      await shell.openExternal(safe);
+      return { ok: true, url: safe };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
   });
 
   ipcMain.handle('neko:get-boot', async () => {
@@ -769,6 +1022,16 @@ function registerIpcHandlers() {
     }
     if (patch && Object.prototype.hasOwnProperty.call(patch, 'bubbleAutoHideSec') && (runtime.bubbleStage === 1 || runtime.bubbleStage === 2)) {
       armBubbleAutoHide(runtime.bubbleStage, getInteractiveBubbleAutoHideMs());
+    }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'globalResetMonitorEnabled')) {
+      const enabled = prefs.globalResetMonitorEnabled !== false;
+      resetMonitor.setEnabled(enabled);
+      if (!enabled) {
+        runtime.activeResetAlert = null;
+        if (runtime.bubbleStage === 5) showBubble(0);
+      }
+      syncUpdateCue();
+      broadcastState();
     }
     wm.applyPetPrefs(prefs);
     wm.broadcastAll('neko:prefs', prefs);
@@ -831,9 +1094,10 @@ function registerIpcHandlers() {
     }
 
     const autoHideMs = getInteractiveBubbleAutoHideMs();
-    if (hasWaiting || panelWasOpen || runtime.bubbleStage === 0 || runtime.bubbleStage === 3 || runtime.bubbleStage === 4) {
+    if (hasWaiting || panelWasOpen || runtime.bubbleStage === 0 || runtime.bubbleStage === 3 || runtime.bubbleStage === 4 || runtime.bubbleStage === 5) {
       runtime.turnSummary = null;
       runtime.activeReviewAlert = null;
+      runtime.bubbleResetAlert = null;
       runtime.currentDialogue = '';
       showBubble(1, { autoHideMs });
       void runPoll(true);
@@ -864,6 +1128,12 @@ function registerIpcHandlers() {
   });
 
   ipcMain.handle('neko:bubble-click', async () => {
+    if (runtime.bubbleStage === 5) {
+      const nextCue = consumeActiveResetAlert();
+      openPanelMode('quota', true);
+      if (nextCue) emitUpdateCueEffects(nextCue, { silentSound: true });
+      return { action: 'opened-reset-quota' };
+    }
     if (runtime.bubbleStage === 4) {
       const waitItem = runtime.activeReviewAlert || (runtime.snapshot.waitingProjects && runtime.snapshot.waitingProjects[0]);
       if (prefs.focusAntigravityOnReviewClick !== false) {
@@ -1084,6 +1354,8 @@ app.whenReady().then(() => {
   if (isQuitting) return;
   updater.init();
   if (!IS_SMOKE_TEST) updater.startAutoCheck();
+  resetMonitor.setEnabled(prefs.globalResetMonitorEnabled !== false);
+  if (!IS_SMOKE_TEST && prefs.globalResetMonitorEnabled !== false) resetMonitor.start();
 
   const appIcon = loadAppNativeIcon();
   wm = new WindowManager({
@@ -1130,9 +1402,15 @@ app.whenReady().then(() => {
   });
   powerMonitor.on('resume', () => {
     void runPoll(true);
+    if (prefs.globalResetMonitorEnabled !== false && (!runtime.resetState?.checkedAt || Date.now() - runtime.resetState.checkedAt > 5 * 60 * 1000)) {
+      void resetMonitor.poll({ silent: true });
+    }
   });
   powerMonitor.on('unlock-screen', () => {
     void runPoll(true);
+    if (prefs.globalResetMonitorEnabled !== false && (!runtime.resetState?.checkedAt || Date.now() - runtime.resetState.checkedAt > 5 * 60 * 1000)) {
+      void resetMonitor.poll({ silent: true });
+    }
   });
 
   if (IS_SMOKE_TEST) {
@@ -1197,6 +1475,7 @@ function prepareForQuit() {
   runtime.turnSettleTimers.clear();
   if (fullscreenMonitor) fullscreenMonitor.stop();
   updater.stop();
+  resetMonitor.stop();
   if (tray && !tray.isDestroyed()) tray.destroy();
   tray = null;
   if (wm) wm.destroyAll();

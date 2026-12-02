@@ -317,6 +317,14 @@ body {
   filter: drop-shadow(0 3px 9px rgba(52, 211, 153, 0.58));
 }
 
+.gn-update-cue[data-stage="reset_completed"]:hover {
+  filter: drop-shadow(0 3px 10px rgba(56, 189, 248, 0.62));
+}
+
+.gn-update-cue[data-stage="reset_scheduled"]:hover {
+  filter: drop-shadow(0 3px 10px rgba(192, 132, 252, 0.62));
+}
+
 .gn-update-cue:active {
   scale: 0.91;
 }
@@ -344,6 +352,14 @@ body {
   fill: url(#gnUcGlowMint);
 }
 
+.gn-update-cue[data-stage="reset_completed"] .gn-uc-aura {
+  fill: url(#gnUcGlowReset);
+}
+
+.gn-update-cue[data-stage="reset_scheduled"] .gn-uc-aura {
+  fill: url(#gnUcGlowSchedule);
+}
+
 .gn-update-cue[data-stage="downloading"] .gn-uc-aura {
   opacity: 0.3;
 }
@@ -367,6 +383,16 @@ body {
 .gn-update-cue[data-stage="downloaded"] .gn-uc-stem,
 .gn-update-cue[data-stage="downloaded"] .gn-uc-dot {
   fill: url(#gnUcMint);
+}
+
+.gn-update-cue[data-stage="reset_completed"] .gn-uc-stem,
+.gn-update-cue[data-stage="reset_completed"] .gn-uc-dot {
+  fill: url(#gnUcReset);
+}
+
+.gn-update-cue[data-stage="reset_scheduled"] .gn-uc-stem,
+.gn-update-cue[data-stage="reset_scheduled"] .gn-uc-dot {
+  fill: url(#gnUcSchedule);
 }
 
 .gn-uc-gloss {
@@ -398,6 +424,16 @@ body {
   animation-duration: 1.4s;
 }
 
+.gn-update-cue[data-stage="reset_completed"] .gn-uc-sparkle {
+  fill: #bae6fd;
+  animation-duration: 1.5s;
+}
+
+.gn-update-cue[data-stage="reset_scheduled"] .gn-uc-sparkle {
+  fill: #e9d5ff;
+  animation-duration: 1.6s;
+}
+
 /* Manga Emphasis Lines */
 .gn-uc-line {
   fill: #fde047;
@@ -414,8 +450,45 @@ body {
   fill: #6ee7b7;
 }
 
+.gn-update-cue[data-stage="reset_completed"] .gn-uc-line {
+  fill: #7dd3fc;
+}
+
+.gn-update-cue[data-stage="reset_scheduled"] .gn-uc-line {
+  fill: #d8b4fe;
+}
+
 .gn-update-cue[data-stage="downloading"] .gn-uc-line {
   fill: #c4b5fd;
+}
+
+/* Queued second quest indicator pip */
+.gn-uc-queue-pip {
+  display: none;
+  fill: #fde047;
+  stroke: #3b2d5e;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: gnUcSparkleTwinkle 1.6s ease-in-out 0.35s infinite;
+}
+
+.gn-update-cue[data-has-queue="true"] .gn-uc-queue-pip {
+  display: inline;
+}
+
+.gn-update-cue[data-next-stage="downloaded"] .gn-uc-queue-pip {
+  fill: #6ee7b7;
+}
+
+.gn-update-cue[data-next-stage="reset_completed"] .gn-uc-queue-pip {
+  fill: #7dd3fc;
+}
+
+.gn-update-cue[data-next-stage="reset_scheduled"] .gn-uc-queue-pip {
+  fill: #d8b4fe;
 }
 
 .gn-update-cue[data-stage="downloading"] .gn-uc-lines {

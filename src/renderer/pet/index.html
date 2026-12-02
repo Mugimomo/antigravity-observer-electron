@@ -34,6 +34,16 @@
               <stop offset="52%" stop-color="#34d399" />
               <stop offset="100%" stop-color="#059669" />
             </linearGradient>
+            <linearGradient id="gnUcReset" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e0f2fe" />
+              <stop offset="48%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#6366f1" />
+            </linearGradient>
+            <linearGradient id="gnUcSchedule" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f3e8ff" />
+              <stop offset="48%" stop-color="#c084fc" />
+              <stop offset="100%" stop-color="#6366f1" />
+            </linearGradient>
             <linearGradient id="gnUcProg" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="#60a5fa" />
               <stop offset="55%" stop-color="#a78bfa" />
@@ -48,6 +58,16 @@
               <stop offset="0%" stop-color="#a7f3d0" stop-opacity="0.62" />
               <stop offset="60%" stop-color="#34d399" stop-opacity="0.24" />
               <stop offset="100%" stop-color="#34d399" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="gnUcGlowReset" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.66" />
+              <stop offset="60%" stop-color="#6366f1" stop-opacity="0.26" />
+              <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id="gnUcGlowSchedule" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#e9d5ff" stop-opacity="0.66" />
+              <stop offset="60%" stop-color="#a855f7" stop-opacity="0.26" />
+              <stop offset="100%" stop-color="#a855f7" stop-opacity="0" />
             </radialGradient>
           </defs>
 
@@ -78,6 +98,9 @@
             <circle id="update-cue-arc" class="gn-uc-ring-arc" cx="36" cy="34" r="13.5" stroke-dasharray="84.82" stroke-dashoffset="84.82" transform="rotate(-90 36 34)" />
             <path class="gn-uc-ring-arrow" d="M 36 27.5 L 36 39 M 31.5 34.8 L 36 39.5 L 40.5 34.8" />
           </g>
+
+          <!-- Queued second quest indicator pip (visible only when another alert waits behind top) -->
+          <path class="gn-uc-queue-pip" d="M 52 46 Q 53.3 50.2 57.5 51.5 Q 53.3 52.8 52 57 Q 50.7 52.8 46.5 51.5 Q 50.7 50.2 52 46 Z" />
         </svg>
       </button>
     </div>

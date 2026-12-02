@@ -38,6 +38,12 @@ const DEFAULT_PREFS = {
   reviewAlertSound: true,
   updateCueSound: true,
   dismissedUpdateVersion: '',
+  globalResetMonitorEnabled: true,
+  globalResetSound: true,
+  globalResetBaselineInit: false,
+  lastSeenGlobalResetId: '',
+  lastSeenScheduledResetId: '',
+  lastSeenBankedResetId: '',
   focusAntigravityOnReviewClick: true,
   fullscreenHide: true,
   allowReviewInFullscreen: true,
@@ -151,6 +157,18 @@ function normalizePrefs(raw) {
   merged.updateCueSound = merged.updateCueSound !== false;
   merged.dismissedUpdateVersion = typeof merged.dismissedUpdateVersion === 'string'
     ? merged.dismissedUpdateVersion.trim().replace(/^v/i, '').trim().slice(0, 48)
+    : '';
+  merged.globalResetMonitorEnabled = merged.globalResetMonitorEnabled !== false;
+  merged.globalResetSound = merged.globalResetSound !== false;
+  merged.globalResetBaselineInit = Boolean(merged.globalResetBaselineInit);
+  merged.lastSeenGlobalResetId = typeof merged.lastSeenGlobalResetId === 'string'
+    ? merged.lastSeenGlobalResetId.trim().slice(0, 128)
+    : '';
+  merged.lastSeenScheduledResetId = typeof merged.lastSeenScheduledResetId === 'string'
+    ? merged.lastSeenScheduledResetId.trim().slice(0, 128)
+    : '';
+  merged.lastSeenBankedResetId = typeof merged.lastSeenBankedResetId === 'string'
+    ? merged.lastSeenBankedResetId.trim().slice(0, 128)
     : '';
   merged.focusAntigravityOnReviewClick = merged.focusAntigravityOnReviewClick !== false;
   merged.fullscreenHide = merged.fullscreenHide !== false;

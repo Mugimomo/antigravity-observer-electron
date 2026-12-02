@@ -4,6 +4,7 @@
 
   const bodyEl = document.getElementById('panel-body');
   const tabEls = Array.from(document.querySelectorAll('.cs-tab'));
+  const tabQuotaBadge = document.getElementById('tab-quota-badge');
   const tabConvBadge = document.getElementById('tab-conv-badge');
   const tabSettingsBadge = document.getElementById('tab-settings-badge');
   const footerStatusBtn = document.getElementById('footer-status');
@@ -37,6 +38,8 @@
   let lastRenderedBars = [];
   // Locked placement of #update-card during the current Settings visit (null = recompute on next entry/refresh)
   let settingsUpdateCardPinnedTop = null;
+  let resetIntelExpanded = false;
+  let isResetRefreshing = false;
 
   function normalizeTab(mode) {
     if (mode === 'conversations') return 'conversations';
@@ -65,6 +68,16 @@
     const hasUpdate = updateStage === 'available' || updateStage === 'downloaded';
     tabSettingsBadge.classList.toggle('is-update', hasUpdate);
     tabSettingsBadge.textContent = updateStage === 'downloaded' ? '!' : hasUpdate ? 'NEW' : '';
+
+    if (tabQuotaBadge) {
+      const ra = curState && curState.activeResetAlert;
+      const isSched = Boolean(ra && ra.kind === 'reset_scheduled');
+      const hasReset = Boolean(ra && ra.id);
+      tabQuotaBadge.className = hasReset
+        ? (isSched ? 'cs-tab-badge is-reset-scheduled' : 'cs-tab-badge is-reset')
+        : 'cs-tab-badge';
+      tabQuotaBadge.textContent = hasReset ? (isSched ? '预告' : '重置') : '';
+    }
     const isOffline = snap.connectionState === 'offline';
     footerDot.className = `cs-footer-dot ${isOffline ? 'is-offline' : ''}`;
     const ago = snap.ts ? fmtRelativeAgo(snap.ts) : '刚刚';
@@ -182,6 +195,102 @@
       statusRight = `${counts.running} 个对话思考中`;
     }
 
+    // Official global quota reset intelligence bar / alert card (agyreset.com)
+    function renderResetIntelHtml() {
+      const activeAlert = curState && curState.activeResetAlert;
+      if (curPrefs.globalResetMonitorEnabled === false && !activeAlert) return '';
+
+      const rs = (curState && curState.resetState) || null;
+      const featured = activeAlert || (rs && rs.nextScheduled ? {
+        id: rs.nextScheduled.id,
+        kind: 'reset_scheduled',
+        record: rs.nextScheduled,
+        summary: '官方预告全局重置',
+        isUnread: false
+      } : null);
+
+      const fmtScope = (s) => {
+        const k = String(s || '').trim().toLowerCase();
+        if (!k || k === 'unknown') return '';
+        if (k === 'all') return '全模型';
+        if (k === 'gemini') return 'Gemini';
+        if (k === 'claude') return 'Claude';
+        return s;
+      };
+
+      if (featured && featured.record) {
+        const rec = featured.record;
+        const isSched = featured.kind === 'reset_scheduled';
+        const scope = fmtScope(rec.modelScope);
+        const title = isSched
+          ? `📢 官方预告全局重置${scope ? ` · ${scope}` : ''}`
+          : `✨ 官方已确认全局重置${scope ? ` · ${scope}` : ''}`;
+        const metaTime = isSched
+          ? (featured.timeLabel ? `预计 ${featured.timeLabel}` : (rec.announcedMs ? fmtRelativeAgo(rec.announcedMs) : '待执行'))
+          : (rec.announcedMs ? fmtRelativeAgo(rec.announcedMs) : '刚刚');
+        const bodyText = rec.displayText || rec.translatedText || rec.text || featured.summary || '';
+        const openUrl = rec.detailUrl || rec.sourceUrl || (rs && rs.siteUrl) || 'https://agyreset.com/zh';
+        const isUnread = Boolean(activeAlert);
+
+        return `
+          <div class="cs-reset-card ${isSched ? 'is-scheduled' : 'is-completed'}">
+            <div class="cs-reset-head">
+              <span class="cs-reset-title">${esc(title)}</span>
+              <span class="cs-reset-meta gn-mono">${esc(metaTime)}${rec.authorName ? ` · ${esc(rec.authorName)}` : ''}</span>
+            </div>
+            ${bodyText ? `<div class="cs-reset-body">${esc(bodyText)}</div>` : ''}
+            <div class="cs-chip-row">
+              <button type="button" class="cs-chip is-reset-cta" data-act="refresh-quota-after-reset">↻ 刷新本地额度</button>
+              <button type="button" class="cs-chip" data-open-reset-url="${esc(openUrl)}">查看公告 ↗</button>
+              ${isUnread ? '<button type="button" class="cs-chip" data-act="dismiss-reset-alert">✓ 已读</button>' : ''}
+            </div>
+          </div>`;
+      }
+
+      const lg = rs && rs.latestGlobal;
+      const siteUrl = (lg && (lg.detailUrl || lg.sourceUrl)) || (rs && rs.siteUrl) || 'https://agyreset.com/zh';
+      if (lg) {
+        const scope = fmtScope(lg.modelScope);
+        const ago = lg.announcedMs ? fmtRelativeAgo(lg.announcedMs) : '';
+        const bodyText = lg.displayText || lg.translatedText || lg.text || '';
+        return `
+          <div class="cs-reset-bar">
+            <div class="cs-reset-bar-top" data-act="toggle-reset-expand" title="点击展开/收起最近一次官方全局重置详情">
+              <span class="cs-reset-bar-left">
+                <span style="color:#38bdf8;">✦</span>
+                <strong>官方全局重置</strong>
+                <span>${esc([ago ? `上次 ${ago}` : '已连接', scope].filter(Boolean).join(' · '))}</span>
+              </span>
+              <span class="cs-reset-bar-actions">
+                <button type="button" class="cs-reset-mini-btn" data-act="refresh-global-reset" title="立即检查 agyreset.com">${isResetRefreshing ? '…' : '↻'}</button>
+                <button type="button" class="cs-reset-mini-btn" data-open-reset-url="${esc(siteUrl)}" title="打开 agyreset.com">↗</button>
+              </span>
+            </div>
+            ${resetIntelExpanded && bodyText ? `<div class="cs-reset-body">${esc(bodyText)}</div>` : ''}
+          </div>`;
+      }
+
+      const fallbackText = rs && rs.status === 'rate-limited'
+        ? '频次受限，稍后自动重试'
+        : rs && rs.status === 'error'
+          ? '暂未连接 agyreset'
+          : '监测中…';
+      return `
+        <div class="cs-reset-bar">
+          <div class="cs-reset-bar-top">
+            <span class="cs-reset-bar-left">
+              <span style="color:#64748b;">✦</span>
+              <strong>官方全局重置</strong>
+              <span>${esc(fallbackText)}</span>
+            </span>
+            <span class="cs-reset-bar-actions">
+              <button type="button" class="cs-reset-mini-btn" data-act="refresh-global-reset" title="立即检查 agyreset.com">${isResetRefreshing ? '…' : '↻'}</button>
+              <button type="button" class="cs-reset-mini-btn" data-open-reset-url="${esc(siteUrl)}" title="打开 agyreset.com">↗</button>
+            </span>
+          </div>
+        </div>`;
+    }
+
     const html = `
       <div class="cs-head-row">
         <div class="cs-page-title">额度</div>
@@ -192,6 +301,8 @@
         ${renderQuotaCard('5h', fiveH)}
         ${renderQuotaCard('1周', weekly)}
       </div>
+
+      ${renderResetIntelHtml()}
 
       <div class="cs-card">
         <div class="cs-card-head">
@@ -385,7 +496,7 @@
     const versionText = esc(latestVersion);
     const releaseChip = '<button type="button" class="cs-chip" data-act="open-release">Release ↗</button>';
     const previewChip = mode === 'dev'
-      ? `<button type="button" class="cs-chip${u.isPreview ? ' is-active' : ''}" data-act="preview-update-cue">${u.isPreview ? '切换预览态' : '✨ 预览叹号'}</button>`
+      ? `<button type="button" class="cs-chip${u.isPreview ? ' is-active' : ''}" data-act="preview-update-cue">${u.isPreview ? '切换预览态' : '✨ 预览队列'}</button>`
       : '';
     let status = u.message || '可手动检查 GitHub 上的新版本';
     let actions = `<button type="button" class="cs-chip" data-act="check-update">检查更新</button>${previewChip}${releaseChip}`;
@@ -575,6 +686,8 @@
         ${toggleLine('完成呲牙笑彩蛋', 'toggle-easter', curPrefs.completionEasterEgg !== false)}
         ${toggleLine('完成提示音', 'toggle-done-sound', Boolean(curPrefs.completionSound))}
         ${toggleLine('发现更新提示音', 'toggle-update-sound', curPrefs.updateCueSound !== false)}
+        ${toggleLine('官方全局重置监测 (agyreset)', 'toggle-reset-monitor', curPrefs.globalResetMonitorEnabled !== false)}
+        ${toggleLine('全局重置提示音', 'toggle-reset-sound', curPrefs.globalResetSound !== false)}
         ${toggleLine('全屏应用自动隐藏', 'toggle-fs-hide', curPrefs.fullscreenHide !== false)}
         ${toggleLine('全屏时放行待确认提醒', 'toggle-fs-review', curPrefs.allowReviewInFullscreen !== false)}
 
@@ -818,6 +931,14 @@
       return;
     }
 
+    // 5b. Open validated agyreset / X announcement URL
+    const resetUrlBtn = e.target.closest('[data-open-reset-url]');
+    if (resetUrlBtn) {
+      e.stopPropagation();
+      void api.openResetUrl(resetUrlBtn.getAttribute('data-open-reset-url') || '');
+      return;
+    }
+
     // 6. Named actions
     const actEl = e.target.closest('[data-act]');
     if (actEl) {
@@ -837,7 +958,23 @@
       else if (act === 'install-update') void api.installUpdate();
       else if (act === 'open-release') void api.openReleasePage();
       else if (act === 'preview-update-cue') void api.previewUpdateCue();
-      else if (act === 'dismiss-update-cue') void api.updateCueDismiss();
+      else if (act === 'dismiss-update-cue') void api.previewUpdateCue('clear');
+      else if (act === 'dismiss-reset-alert') void api.dismissResetAlert();
+      else if (act === 'toggle-reset-expand') {
+        resetIntelExpanded = !resetIntelExpanded;
+        renderQuotaTab();
+      } else if (act === 'refresh-quota-after-reset') {
+        void triggerManualRefresh();
+      } else if (act === 'refresh-global-reset') {
+        e.stopPropagation();
+        if (isResetRefreshing) return;
+        isResetRefreshing = true;
+        renderQuotaTab();
+        void api.refreshGlobalReset().finally(() => {
+          isResetRefreshing = false;
+          if (activeTab === 'quota') renderQuotaTab();
+        });
+      }
       else if (act === 'add-dialogue') addDialogue();
       else if (act === 'reset-frames') void api.resetFrames('').then((r) => { if (r && r.prefs) { curPrefs = r.prefs; renderSettingsTab(); } });
       else if (act === 'toggle-sound') void savePatch({ soundEnabled: !curPrefs.soundEnabled }, true);
@@ -856,6 +993,12 @@
       else if (act === 'toggle-update-sound') {
         const next = curPrefs.updateCueSound === false;
         void savePatch({ updateCueSound: next }, true);
+        if (next) api.testSound('update-alert');
+      }
+      else if (act === 'toggle-reset-monitor') void savePatch({ globalResetMonitorEnabled: curPrefs.globalResetMonitorEnabled === false }, true);
+      else if (act === 'toggle-reset-sound') {
+        const next = curPrefs.globalResetSound === false;
+        void savePatch({ globalResetSound: next }, true);
         if (next) api.testSound('update-alert');
       }
       else if (act === 'toggle-fs-hide') void savePatch({ fullscreenHide: curPrefs.fullscreenHide === false }, true);

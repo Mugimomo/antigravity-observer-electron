@@ -44,6 +44,18 @@
     }, 640);
   }
 
+  function formatQueuedHint(nextCue) {
+    if (!nextCue) return '';
+    if (nextCue.category === 'reset') {
+      return nextCue.resetKind === 'reset_scheduled'
+        ? '（队列中另有官方重置预告）'
+        : '（队列中另有官方全局重置）';
+    }
+    const nv = nextCue.version ? ` v${nextCue.version}` : '';
+    if (nextCue.stage === 'downloaded') return `（队列中另有${nv || '新版本'}待安装）`;
+    return `（队列中另有新版本${nv}）`;
+  }
+
   function applyUpdateCue(cue) {
     if (!updateCueEl) return;
     if (!cue || !cue.visible) {
@@ -51,21 +63,39 @@
       updateCueEl.hidden = true;
       updateCueEl.classList.remove('is-visible', 'is-pop');
       updateCueEl.removeAttribute('data-stage');
+      updateCueEl.removeAttribute('data-category');
+      updateCueEl.removeAttribute('data-has-queue');
+      updateCueEl.removeAttribute('data-next-stage');
       return;
     }
 
     const stage = cue.stage || 'available';
+    const category = cue.category || (stage.startsWith('reset_') ? 'reset' : 'update');
     const ver = cue.version ? `v${cue.version}` : '新版本';
     const suffix = cue.isPreview ? '（预览）' : '';
-    let tip = `发现新版本 ${ver}！左键查看更新 · 右键暂时忽略${suffix}`;
-    if (stage === 'downloading') {
-      tip = `正在下载 ${ver} (${Math.round(Number(cue.percent) || 0)}%) · 左键查看进度${suffix}`;
+    const queueHint = cue.queuedCount > 0 ? formatQueuedHint(cue.nextCue) : '';
+    let tip = `发现新版本 ${ver}！${queueHint} 左键查看更新 · 右键暂时忽略${suffix}`;
+    if (stage === 'reset_completed') {
+      const head = cue.resetSummary || '官方已确认全局重置';
+      tip = `✨ ${head}！${queueHint} 左键查看额度并刷新 · 右键跳过${suffix}`;
+    } else if (stage === 'reset_scheduled') {
+      const head = cue.resetSummary || '官方预告全局重置';
+      tip = `📢 ${head}！${queueHint} 左键查看详情 · 右键跳过${suffix}`;
+    } else if (stage === 'downloading') {
+      tip = `正在下载 ${ver} (${Math.round(Number(cue.percent) || 0)}%)${queueHint} · 左键查看进度${suffix}`;
     } else if (stage === 'downloaded') {
-      tip = `${ver} 已下载就绪！左键前往安装并重启 · 右键收起${suffix}`;
+      tip = `${ver} 已下载就绪！${queueHint} 左键前往安装并重启 · 右键收起${suffix}`;
     }
 
     updateCueEl.hidden = false;
     updateCueEl.setAttribute('data-stage', stage);
+    updateCueEl.setAttribute('data-category', category);
+    updateCueEl.setAttribute('data-has-queue', cue.queuedCount > 0 ? 'true' : 'false');
+    if (cue.nextCue && cue.nextCue.stage) {
+      updateCueEl.setAttribute('data-next-stage', cue.nextCue.stage);
+    } else {
+      updateCueEl.removeAttribute('data-next-stage');
+    }
     updateCueEl.setAttribute('title', tip);
     updateCueEl.setAttribute('aria-label', tip);
     updateCueEl.classList.add('is-visible');
@@ -77,10 +107,10 @@
       updateCueArc.style.strokeDashoffset = offset.toFixed(2);
     }
 
-    const key = `${cue.isPreview ? 'preview:' : ''}${stage}:${cue.version || ''}`;
+    const key = `${cue.isPreview ? 'preview:' : ''}${category}:${stage}:${cue.resetId || cue.version || ''}`;
     if (key !== lastCueKey) {
       lastCueKey = key;
-      if (stage === 'available' || stage === 'downloaded') {
+      if (stage === 'available' || stage === 'downloaded' || stage === 'reset_completed' || stage === 'reset_scheduled') {
         triggerUpdateCuePop();
       }
     }

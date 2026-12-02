@@ -113,6 +113,7 @@ function computeUpdateCueState({
 
   return {
     visible: true,
+    category: 'update',
     stage,
     version,
     percent: Math.max(0, Math.min(100, Math.round(Number(src.percent) || 0))),
@@ -122,11 +123,84 @@ function computeUpdateCueState({
   };
 }
 
+/**
+ * Normalizes an active (unread) global quota reset / schedule alert into a cue item
+ * compatible with the single-slot RPG priority queue.
+ */
+function computeResetCueState({ activeResetAlert = null, previewResetAlert = null } = {}) {
+  const isPreview = Boolean(previewResetAlert && typeof previewResetAlert === 'object');
+  const src = isPreview ? previewResetAlert : activeResetAlert;
+  if (!src || typeof src !== 'object' || !src.id) return null;
+
+  const kind = src.kind === 'reset_scheduled' ? 'reset_scheduled' : 'reset_completed';
+  return {
+    visible: true,
+    category: 'reset',
+    stage: kind,
+    resetId: String(src.id),
+    resetKind: kind,
+    resetType: src.resetType === 'banked' ? 'banked' : 'global',
+    resetSummary: String(src.summary || '').trim(),
+    resetTimeLabel: String(src.timeLabel || '').trim(),
+    isPreview
+  };
+}
+
+const CUE_PRIORITY = {
+  downloading: 0,
+  reset_completed: 1,
+  reset_scheduled: 1,
+  downloaded: 2,
+  available: 3
+};
+
+/**
+ * Resolves the single-slot ear-side RPG cue from both app-update and global-reset signals.
+ * Priority order:
+ *   1. downloading (progress ring — never hide active download progress)
+ *   2. global reset completed / scheduled (celestial violet-cyan ! — high time urgency)
+ *   3. update downloaded ready to install (emerald !)
+ *   4. update available (warm gold !)
+ * When both signals coexist, exposes `queuedCount` and `nextCue` so the UI shows a subtle
+ * stacked sparkle & combined tooltip, and consuming/dismissing top automatically promotes next.
+ */
+function computePetCueQueue({ updateCue = null, resetCue = null } = {}) {
+  const items = [];
+  if (updateCue && updateCue.visible) items.push({ category: 'update', ...updateCue });
+  if (resetCue && resetCue.visible) items.push({ category: 'reset', ...resetCue });
+  if (items.length === 0) return null;
+
+  items.sort((a, b) => {
+    const pa = Object.prototype.hasOwnProperty.call(CUE_PRIORITY, a.stage) ? CUE_PRIORITY[a.stage] : 99;
+    const pb = Object.prototype.hasOwnProperty.call(CUE_PRIORITY, b.stage) ? CUE_PRIORITY[b.stage] : 99;
+    return pa - pb;
+  });
+
+  const top = items[0];
+  const queued = items.slice(1);
+  const next = queued[0] || null;
+  return {
+    ...top,
+    queuedCount: queued.length,
+    nextCue: next
+      ? {
+        category: next.category,
+        stage: next.stage,
+        version: next.version || '',
+        resetKind: next.resetKind || '',
+        resetSummary: next.resetSummary || ''
+      }
+      : null
+  };
+}
+
 module.exports = {
   PET_PAD_INNER_X,
   PET_PAD_BADGE_Y,
   normalizeDismissedVersion,
   computePetWindowDims,
   computePetBoundsForWorkArea,
-  computeUpdateCueState
+  computeUpdateCueState,
+  computeResetCueState,
+  computePetCueQueue
 };

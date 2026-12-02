@@ -1,7 +1,7 @@
 {
   "name": "antigravity-observer-electron",
   "productName": "Antigravity Neko",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "author": "Mugimomo",
   "description": "独立桌面版 Google Antigravity 猫娘额度与跨对话状态监测挂件（无需修改 app.asar）",
   "main": "src/main/index.js",
@@ -16,7 +16,7 @@
   },
   "scripts": {
     "start": "node scripts/launch.js",
-    "test": "node --test test/session-state-machine.test.js test/telemetry-offline.test.js test/updater.test.js test/update-cue.test.js",
+    "test": "node --test test/session-state-machine.test.js test/telemetry-offline.test.js test/updater.test.js test/update-cue.test.js test/reset-monitor.test.js",
     "check": "node scripts/syntax-check.js",
     "build:portable": "node scripts/build.js --target=portable",
     "build:nsis": "node scripts/build.js --target=nsis",
